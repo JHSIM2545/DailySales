@@ -1,3 +1,5 @@
+/* 원 → 천원 반올림: 음수도 절댓값 기준 반올림(-111,500 → -112) */
+function roundK_(won){ const n = Number(won) || 0; const k = Math.round(Math.abs(n) / 1000); return (n < 0 && k) ? -k : k; }
 /**
  * S1 북서울지사 영업일보 - Supabase Backend Adapter
  * Google Apps Script의 google.script.run 호출을 브라우저에서 가로채 Supabase 데이터베이스와 직접 통신합니다.
@@ -136,6 +138,13 @@
     if (diff === 0) diff = 7;
     return ruleParseAddDays_(baseDateStr, diff);
   }
+  /* 연도 없는 월/일: 올해로 보면 180일 넘게 지난 날짜는 다음 해로 해석 (11월 보고의 '3/3' → 내년) */
+  function ruleYearlessDate_(mm, dd, today) {
+    const md = '-' + String(mm).padStart(2,'0') + '-' + String(dd).padStart(2,'0');
+    const y = Number(today.slice(0,4));
+    const gap = (new Date(today + 'T00:00:00') - new Date(y + md + 'T00:00:00')) / 86400000;
+    return (gap > 180 ? y + 1 : y) + md;
+  }
   function ruleParseFindDate_(text, today) {
     const SUN_BASED = { '일':0, '월':1, '화':2, '수':3, '목':4, '금':5, '토':6 };
     if (/오늘/.test(text)) return today;
@@ -157,9 +166,9 @@
     m = text.match(/(?<!\d)(\d{2})[-.\/](\d{1,2})[-.\/](\d{1,2})(?!\d)/);
     if (m) { const yy = Number(m[1]); const yyyy = (yy <= 50 ? 2000 : 1900) + yy; return yyyy + '-' + String(m[2]).padStart(2,'0') + '-' + String(m[3]).padStart(2,'0'); }
     m = text.match(/(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
-    if (m) return today.slice(0,4) + '-' + String(m[1]).padStart(2,'0') + '-' + String(m[2]).padStart(2,'0');
+    if (m) return ruleYearlessDate_(m[1], m[2], today);
     m = text.match(/(?<!\d)(\d{1,2})[\/.](\d{1,2})(?!\d)/);
-    if (m) return today.slice(0,4) + '-' + String(m[1]).padStart(2,'0') + '-' + String(m[2]).padStart(2,'0');
+    if (m) return ruleYearlessDate_(m[1], m[2], today);
     m = text.match(/(?<!\d)(\d{1,2})\s*일(?!\d)/);
     if (m) return today.slice(0,4) + '-' + today.slice(5,7) + '-' + String(m[1]).padStart(2,'0');
     return null;
@@ -180,11 +189,11 @@
       const yy = Number(m[1]); const yyyy = (yy <= 50 ? 2000 : 1900) + yy; results.push({ idx: m.index, len: m[0].length, date: yyyy + '-' + String(m[2]).padStart(2,'0') + '-' + String(m[3]).padStart(2,'0') });
     }
     const reMdKr = /(\d{1,2})\s*월\s*(\d{1,2})\s*일/g;
-    while ((m = reMdKr.exec(text)) !== null) results.push({ idx: m.index, len: m[0].length, date: today.slice(0,4) + '-' + String(m[1]).padStart(2,'0') + '-' + String(m[2]).padStart(2,'0') });
+    while ((m = reMdKr.exec(text)) !== null) results.push({ idx: m.index, len: m[0].length, date: ruleYearlessDate_(m[1], m[2], today) });
     const reMd = /(?<!\d)(\d{1,2})[\/.](\d{1,2})(?!\d)/g;
     while ((m = reMd.exec(text)) !== null) {
       const overlap = results.some(function(r){ return m.index < r.idx + r.len && m.index + m[0].length > r.idx; });
-      if (!overlap) results.push({ idx: m.index, len: m[0].length, date: today.slice(0,4) + '-' + String(m[1]).padStart(2,'0') + '-' + String(m[2]).padStart(2,'0') });
+      if (!overlap) results.push({ idx: m.index, len: m[0].length, date: ruleYearlessDate_(m[1], m[2], today) });
     }
     const reDayOnly = /(?<!\d)(\d{1,2})\s*일(?!\d)/g;
     while ((m = reDayOnly.exec(text)) !== null) {
@@ -214,7 +223,7 @@
         from = idx + 1;
         dates.forEach(function(d){
           const dist = (d.idx >= idx + kw.length) ? (d.idx - (idx + kw.length)) : (idx - (d.idx + d.len));
-          const absDist = Math.abs(dist);
+          const absDist = Math.abs(dist) + ((d.idx >= idx + kw.length) ? 0 : 2); // 키워드 뒤 날짜 우선
           if (absDist < bestDist) { bestDist = absDist; best = d; }
         });
       }
@@ -244,7 +253,7 @@
         from = idx + 1;
         dates.forEach(function(d){
           const dist = (d.idx >= idx + kw.length) ? (d.idx - (idx + kw.length)) : (idx - (d.idx + d.len));
-          const absDist = Math.abs(dist);
+          const absDist = Math.abs(dist) + ((d.idx >= idx + kw.length) ? 0 : 2); // 키워드 뒤 날짜 우선
           if (absDist < bestDist) { bestDist = absDist; best = d; }
         });
       }
@@ -973,7 +982,7 @@
             return {
               success: false,
               duplicate: true,
-              error: `이미 등록된 계약건입니다.\n- 계약번호: ${dupItem.contract_no}\n- 기존 계약처명: ${dupItem.customer_name || '미확인'}\n- 접수일: ${dupItem.receipt_date || '-'}`
+              error: `이미 등록된 계약건입니다.\n- 계약번호: ${dupItem.contract_no}\n- 기존 계약처명: ${dupItem.customer_name || '미확인'}\n- 접수일: ${dupItem.receipt_date || '-'}\n- 확정일: ${dupItem.confirm_date || '미정'}\n(확정일이 지난 달이면 조회 년월을 앞당겨야 목록에 보입니다)`
             };
           }
         }
@@ -1865,7 +1874,7 @@
         yearMonth: ym,
         목표: { 수주: targetRes.item.목표_수주, 매출: targetRes.item.목표_매출 },
         계획: { 수주: targetRes.item.계획_수주, 매출: targetRes.item.계획_매출 },
-        실적: { 수주: Math.round(actOrder / 1000), 매출: Math.round(actSales / 1000) },
+        실적: { 수주: roundK_(actOrder), 매출: roundK_(actSales) },
         카드매출: cardRes.amount || 0
       };
     },
@@ -1970,17 +1979,17 @@
 
         return {
           상품: p,
-          수주_전일누계: Math.round((ordCum - ordToday) / 1000),
-          수주_당일: Math.round(ordToday / 1000),
-          수주_누계: Math.round(ordCum / 1000),
+          수주_전일누계: roundK_((ordCum - ordToday)),
+          수주_당일: roundK_(ordToday),
+          수주_누계: roundK_(ordCum),
           목표_수주: t.목표_수주금액 || 0,
-          개시_전일누계: Math.round((startCum - startToday) / 1000),
-          개시_당일: Math.round(startToday / 1000),
-          개시_누계: Math.round(startCum / 1000),
+          개시_전일누계: roundK_((startCum - startToday)),
+          개시_당일: roundK_(startToday),
+          개시_누계: roundK_(startCum),
           목표_개시: t.목표_개시금액 || 0,
-          유지증가_전일누계: Math.round((cumNet - dayNet) / 1000),
-          유지증가_당일: Math.round(dayNet / 1000),
-          유지증가_누계: Math.round(cumNet / 1000),
+          유지증가_전일누계: roundK_((cumNet - dayNet)),
+          유지증가_당일: roundK_(dayNet),
+          유지증가_누계: roundK_(cumNet),
           목표_유지증가: (t.목표_개시금액 || 0) - (t.목표_유지감소 || 0)
         };
       });
@@ -2262,14 +2271,14 @@
         const 유지감소누계Raw = 해약누계Raw - 인상누계Raw - 인하누계Raw - 재개시누계Raw;
         const 유지증가누계Raw = 유지증가누적Raw;
 
-        const 수주당일K = Math.round(수주당일 / 1000);
-        const 개시당일K = Math.round(개시당일 / 1000);
-        const 해약중지당일K = Math.round(해약당일 / 1000);
-        const 인상당일K = Math.round(인상당일 / 1000);
-        const 인하당일K = Math.round(인하당일 / 1000);
-        const 재개시당일K = Math.round(재개시당일 / 1000);
-        const 일유증당일K = Math.round(일유증당일 / 1000);
-        const 유지증가누계K = Math.round(유지증가누계Raw / 1000);
+        const 수주당일K = roundK_(수주당일);
+        const 개시당일K = roundK_(개시당일);
+        const 해약중지당일K = roundK_(해약당일);
+        const 인상당일K = roundK_(인상당일);
+        const 인하당일K = roundK_(인하당일);
+        const 재개시당일K = roundK_(재개시당일);
+        const 일유증당일K = roundK_(일유증당일);
+        const 유지증가누계K = roundK_(유지증가누계Raw);
         const 달성률 = 목표유지증가 !== 0 ? Math.round((유지증가누계K / 목표유지증가) * 1000) / 10 : 0;
 
         rows.push({
@@ -2277,13 +2286,13 @@
           수주: 수주당일K, 개시: 개시당일K, 해약중지: 해약중지당일K,
           인상: 인상당일K, 인하: 인하당일K, 재개시: 재개시당일K,
           일유증: 일유증당일K, 유지증가: 유지증가누계K, 달성률: 달성률,
-          누계수주: Math.round(수주누계Raw / 1000),
-          누계개시: Math.round(개시누계Raw / 1000),
-          누계해약중지: Math.round(해약누계Raw / 1000),
-          누계인상: Math.round(인상누계Raw / 1000),
-          누계인하: Math.round(인하누계Raw / 1000),
-          누계재개시: Math.round(재개시누계Raw / 1000),
-          누계유지감소: Math.round(유지감소누계Raw / 1000),
+          누계수주: roundK_(수주누계Raw),
+          누계개시: roundK_(개시누계Raw),
+          누계해약중지: roundK_(해약누계Raw),
+          누계인상: roundK_(인상누계Raw),
+          누계인하: roundK_(인하누계Raw),
+          누계재개시: roundK_(재개시누계Raw),
+          누계유지감소: roundK_(유지감소누계Raw),
           누계유지증가: 유지증가누계K
         });
       }
@@ -2342,10 +2351,10 @@
         const 유지감소Raw = d.해약 - d.인상 - d.인하 - d.재개시;
         const 유지증가Raw = d.개시 - 유지감소Raw;
         repMetrics[rep] = {
-          수주: Math.round(d.수주 / 1000),
-          개시: Math.round(d.개시 / 1000),
-          유지감소: Math.round(유지감소Raw / 1000),
-          유지증가: Math.round(유지증가Raw / 1000)
+          수주: roundK_(d.수주),
+          개시: roundK_(d.개시),
+          유지감소: roundK_(유지감소Raw),
+          유지증가: roundK_(유지증가Raw)
         };
       });
 

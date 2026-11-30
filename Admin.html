@@ -10,6 +10,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="영업일보">
 <script src="pwa-install.js"></script>
+<script>
+/* 원 → 천원 반올림: 음수도 절댓값 기준 반올림(-111,500 → -112) */
+function roundK_(won){ const n = Number(won) || 0; const k = Math.round(Math.abs(n) / 1000); return (n < 0 && k) ? -k : k; }
+</script>
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
@@ -183,6 +187,13 @@ function getTzToday() {
     if (diff === 0) diff = 7;
     return ruleParseAddDays_(baseDateStr, diff);
   }
+  /* 연도 없는 월/일: 올해로 보면 180일 넘게 지난 날짜는 다음 해로 해석 (11월 보고의 '3/3' → 내년) */
+  function ruleYearlessDate_(mm, dd, today) {
+    const md = '-' + String(mm).padStart(2,'0') + '-' + String(dd).padStart(2,'0');
+    const y = Number(today.slice(0,4));
+    const gap = (new Date(today + 'T00:00:00') - new Date(y + md + 'T00:00:00')) / 86400000;
+    return (gap > 180 ? y + 1 : y) + md;
+  }
   function ruleParseFindDate_(text, today) {
     const SUN_BASED = { '일':0, '월':1, '화':2, '수':3, '목':4, '금':5, '토':6 };
     if (/오늘/.test(text)) return today;
@@ -204,9 +215,9 @@ function getTzToday() {
     m = text.match(/(?<!\d)(\d{2})[-.\/](\d{1,2})[-.\/](\d{1,2})(?!\d)/);
     if (m) { const yy = Number(m[1]); const yyyy = (yy <= 50 ? 2000 : 1900) + yy; return yyyy + '-' + String(m[2]).padStart(2,'0') + '-' + String(m[3]).padStart(2,'0'); }
     m = text.match(/(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
-    if (m) return today.slice(0,4) + '-' + String(m[1]).padStart(2,'0') + '-' + String(m[2]).padStart(2,'0');
+    if (m) return ruleYearlessDate_(m[1], m[2], today);
     m = text.match(/(?<!\d)(\d{1,2})[\/.](\d{1,2})(?!\d)/);
-    if (m) return today.slice(0,4) + '-' + String(m[1]).padStart(2,'0') + '-' + String(m[2]).padStart(2,'0');
+    if (m) return ruleYearlessDate_(m[1], m[2], today);
     m = text.match(/(?<!\d)(\d{1,2})\s*일(?!\d)/);
     if (m) return today.slice(0,4) + '-' + today.slice(5,7) + '-' + String(m[1]).padStart(2,'0');
     return null;
@@ -227,11 +238,11 @@ function getTzToday() {
       const yy = Number(m[1]); const yyyy = (yy <= 50 ? 2000 : 1900) + yy; results.push({ idx: m.index, len: m[0].length, date: yyyy + '-' + String(m[2]).padStart(2,'0') + '-' + String(m[3]).padStart(2,'0') });
     }
     const reMdKr = /(\d{1,2})\s*월\s*(\d{1,2})\s*일/g;
-    while ((m = reMdKr.exec(text)) !== null) results.push({ idx: m.index, len: m[0].length, date: today.slice(0,4) + '-' + String(m[1]).padStart(2,'0') + '-' + String(m[2]).padStart(2,'0') });
+    while ((m = reMdKr.exec(text)) !== null) results.push({ idx: m.index, len: m[0].length, date: ruleYearlessDate_(m[1], m[2], today) });
     const reMd = /(?<!\d)(\d{1,2})[\/.](\d{1,2})(?!\d)/g;
     while ((m = reMd.exec(text)) !== null) {
       const overlap = results.some(function(r){ return m.index < r.idx + r.len && m.index + m[0].length > r.idx; });
-      if (!overlap) results.push({ idx: m.index, len: m[0].length, date: today.slice(0,4) + '-' + String(m[1]).padStart(2,'0') + '-' + String(m[2]).padStart(2,'0') });
+      if (!overlap) results.push({ idx: m.index, len: m[0].length, date: ruleYearlessDate_(m[1], m[2], today) });
     }
     const reDayOnly = /(?<!\d)(\d{1,2})\s*일(?!\d)/g;
     while ((m = reDayOnly.exec(text)) !== null) {
@@ -261,7 +272,7 @@ function getTzToday() {
         from = idx + 1;
         dates.forEach(function(d){
           const dist = (d.idx >= idx + kw.length) ? (d.idx - (idx + kw.length)) : (idx - (d.idx + d.len));
-          const absDist = Math.abs(dist);
+          const absDist = Math.abs(dist) + ((d.idx >= idx + kw.length) ? 0 : 2); // 키워드 뒤 날짜 우선
           if (absDist < bestDist) { bestDist = absDist; best = d; }
         });
       }
@@ -291,7 +302,7 @@ function getTzToday() {
         from = idx + 1;
         dates.forEach(function(d){
           const dist = (d.idx >= idx + kw.length) ? (d.idx - (idx + kw.length)) : (idx - (d.idx + d.len));
-          const absDist = Math.abs(dist);
+          const absDist = Math.abs(dist) + ((d.idx >= idx + kw.length) ? 0 : 2); // 키워드 뒤 날짜 우선
           if (absDist < bestDist) { bestDist = absDist; best = d; }
         });
       }
@@ -1161,7 +1172,7 @@ function getTzToday() {
             return {
               success: false,
               duplicate: true,
-              error: `이미 등록된 계약건입니다.\n- 계약번호: ${dupItem.contract_no}\n- 기존 계약처명: ${dupItem.customer_name || '미확인'}\n- 접수일: ${dupItem.receipt_date || '-'}`
+              error: `이미 등록된 계약건입니다.\n- 계약번호: ${dupItem.contract_no}\n- 기존 계약처명: ${dupItem.customer_name || '미확인'}\n- 접수일: ${dupItem.receipt_date || '-'}\n- 확정일: ${dupItem.confirm_date || '미정'}\n(확정일이 지난 달이면 조회 년월을 앞당겨야 목록에 보입니다)`
             };
           }
         }
@@ -2187,9 +2198,9 @@ function getTzToday() {
         목표: { 수주: tgtItem.목표_수주 || 0, 매출: tgtItem.목표_매출 || 0 },
         계획: { 수주: tgtItem.계획_수주 || 0, 매출: tgtItem.계획_매출 || 0 },
         실적: {
-          수주: Math.round(actOrder / 1000), 매출: Math.round(actSales / 1000),
-          수주_당일: Math.round(ordToday / 1000), 매출_당일: Math.round(salesToday / 1000),
-          매출_당일예정: Math.round(salesPendingToday / 1000)
+          수주: roundK_(actOrder), 매출: roundK_(actSales),
+          수주_당일: roundK_(ordToday), 매출_당일: roundK_(salesToday),
+          매출_당일예정: roundK_(salesPendingToday)
         },
         카드매출: cardRes.amount || 0
       };
@@ -2295,17 +2306,17 @@ function getTzToday() {
 
         return {
           상품: p,
-          수주_전일누계: Math.round((ordCum - ordToday) / 1000),
-          수주_당일: Math.round(ordToday / 1000),
-          수주_누계: Math.round(ordCum / 1000),
+          수주_전일누계: roundK_((ordCum - ordToday)),
+          수주_당일: roundK_(ordToday),
+          수주_누계: roundK_(ordCum),
           목표_수주: t.목표_수주금액 || 0,
-          개시_전일누계: Math.round((startCum - startToday) / 1000),
-          개시_당일: Math.round(startToday / 1000),
-          개시_누계: Math.round(startCum / 1000),
+          개시_전일누계: roundK_((startCum - startToday)),
+          개시_당일: roundK_(startToday),
+          개시_누계: roundK_(startCum),
           목표_개시: t.목표_개시금액 || 0,
-          유지증가_전일누계: Math.round((cumNet - dayNet) / 1000),
-          유지증가_당일: Math.round(dayNet / 1000),
-          유지증가_누계: Math.round(cumNet / 1000),
+          유지증가_전일누계: roundK_((cumNet - dayNet)),
+          유지증가_당일: roundK_(dayNet),
+          유지증가_누계: roundK_(cumNet),
           목표_유지증가: (t.목표_개시금액 || 0) - (t.목표_유지감소 || 0)
         };
       });
@@ -2648,14 +2659,14 @@ function getTzToday() {
         const 유지감소누계Raw = 해약누계Raw - 인상누계Raw - 인하누계Raw - 재개시누계Raw;
         const 유지증가누계Raw = 유지증가누적Raw;
 
-        const 수주당일K = Math.round(수주당일 / 1000);
-        const 개시당일K = Math.round(개시당일 / 1000);
-        const 해약중지당일K = Math.round(해약당일 / 1000);
-        const 인상당일K = Math.round(인상당일 / 1000);
-        const 인하당일K = Math.round(인하당일 / 1000);
-        const 재개시당일K = Math.round(재개시당일 / 1000);
-        const 일유증당일K = Math.round(일유증당일 / 1000);
-        const 유지증가누계K = Math.round(유지증가누계Raw / 1000);
+        const 수주당일K = roundK_(수주당일);
+        const 개시당일K = roundK_(개시당일);
+        const 해약중지당일K = roundK_(해약당일);
+        const 인상당일K = roundK_(인상당일);
+        const 인하당일K = roundK_(인하당일);
+        const 재개시당일K = roundK_(재개시당일);
+        const 일유증당일K = roundK_(일유증당일);
+        const 유지증가누계K = roundK_(유지증가누계Raw);
         const 달성률 = 목표유지증가 !== 0 ? Math.round((유지증가누계K / 목표유지증가) * 1000) / 10 : 0;
 
         rows.push({
@@ -2663,13 +2674,13 @@ function getTzToday() {
           수주: 수주당일K, 개시: 개시당일K, 해약중지: 해약중지당일K,
           인상: 인상당일K, 인하: 인하당일K, 재개시: 재개시당일K,
           일유증: 일유증당일K, 유지증가: 유지증가누계K, 달성률: 달성률,
-          누계수주: Math.round(수주누계Raw / 1000),
-          누계개시: Math.round(개시누계Raw / 1000),
-          누계해약중지: Math.round(해약누계Raw / 1000),
-          누계인상: Math.round(인상누계Raw / 1000),
-          누계인하: Math.round(인하누계Raw / 1000),
-          누계재개시: Math.round(재개시누계Raw / 1000),
-          누계유지감소: Math.round(유지감소누계Raw / 1000),
+          누계수주: roundK_(수주누계Raw),
+          누계개시: roundK_(개시누계Raw),
+          누계해약중지: roundK_(해약누계Raw),
+          누계인상: roundK_(인상누계Raw),
+          누계인하: roundK_(인하누계Raw),
+          누계재개시: roundK_(재개시누계Raw),
+          누계유지감소: roundK_(유지감소누계Raw),
           누계유지증가: 유지증가누계K
         });
       }
@@ -2733,10 +2744,10 @@ function getTzToday() {
         const 유지감소Raw = d.해약 - d.인상 - d.인하 - d.재개시;
         const 유지증가Raw = d.개시 - 유지감소Raw;
         repMetrics[rep] = {
-          수주: Math.round(d.수주 / 1000),
-          개시: Math.round(d.개시 / 1000),
-          유지감소: Math.round(유지감소Raw / 1000),
-          유지증가: Math.round(유지증가Raw / 1000)
+          수주: roundK_(d.수주),
+          개시: roundK_(d.개시),
+          유지감소: roundK_(유지감소Raw),
+          유지증가: roundK_(유지증가Raw)
         };
       });
 
@@ -2895,8 +2906,8 @@ function getTzToday() {
 
         // 전월 대비 수주 페이스 (실제 수주 데이터 기반 판정)
         const estCurAmt = elDays > 0 ? Math.round((curAmt / elDays) * totDays) : curAmt;
-        const prevK_ = Math.round(prevAmt / 1000).toLocaleString();
-        const curK_ = Math.round(curAmt / 1000).toLocaleString();
+        const prevK_ = roundK_(prevAmt).toLocaleString();
+        const curK_ = roundK_(curAmt).toLocaleString();
         let momPace = '';
         let momDetail = '';
         if (curCount === 0 && prevCount === 0) {
@@ -2910,13 +2921,13 @@ function getTzToday() {
           momDetail = `전월 수주는 없었으나 당월 ${curCount}건, ${curK_}천원을 수주했습니다`;
         } else if (estCurAmt >= prevAmt * 1.15) {
           momPace = '전월 대비 가속';
-          momDetail = `지난달(${prevK_}천원) 대비 당월 수주 속도가 빨라 월말 환산 ${Math.round(estCurAmt / 1000).toLocaleString()}천원 수준입니다`;
+          momDetail = `지난달(${prevK_}천원) 대비 당월 수주 속도가 빨라 월말 환산 ${roundK_(estCurAmt).toLocaleString()}천원 수준입니다`;
         } else if (estCurAmt >= prevAmt * 0.85) {
           momPace = '전월 수준 유지';
           momDetail = `지난달(${prevK_}천원)과 유사한 수주 페이스입니다`;
         } else {
           momPace = '전월 대비 둔화';
-          momDetail = `지난달(${prevK_}천원) 대비 수주 진척이 둔화되어 월말 환산 ${Math.round(estCurAmt / 1000).toLocaleString()}천원 수준입니다`;
+          momDetail = `지난달(${prevK_}천원) 대비 수주 진척이 둔화되어 월말 환산 ${roundK_(estCurAmt).toLocaleString()}천원 수준입니다`;
         }
 
         // 영업동기 (개척 vs 대리점)
@@ -3236,19 +3247,19 @@ function getTzToday() {
         if (prevAmount >= 1500000 && total <= 100000) {
           momPace = '스타트 지연';
           momTag = 'delay';
-          momDesc = `지난달(${prevCount}건, ${Math.round(prevAmount/1000).toLocaleString()}천원) 호실적 대비 당월 초반 수주 체결이 지연되어 조기 정상화 필요`;
+          momDesc = `지난달(${prevCount}건, ${roundK_(prevAmount).toLocaleString()}천원) 호실적 대비 당월 초반 수주 체결이 지연되어 조기 정상화 필요`;
         } else if (estCurAmount > prevAmount * 1.15) {
           momPace = '수주 가속';
           momTag = 'speedup';
-          momDesc = `지난달(${Math.round(prevAmount/1000).toLocaleString()}천원) 대비 당월 수주 속도가 대폭 향상되며 호조세 지속`;
+          momDesc = `지난달(${roundK_(prevAmount).toLocaleString()}천원) 대비 당월 수주 속도가 대폭 향상되며 호조세 지속`;
         } else if (estCurAmount >= prevAmount * 0.85) {
           momPace = '전월 유지';
           momTag = 'maintain';
-          momDesc = `지난달(${Math.round(prevAmount/1000).toLocaleString()}천원)과 유사한 안정적인 수주 페이스 유지 중`;
+          momDesc = `지난달(${roundK_(prevAmount).toLocaleString()}천원)과 유사한 안정적인 수주 페이스 유지 중`;
         } else {
           momPace = '수주 둔화';
           momTag = 'slow';
-          momDesc = `지난달(${Math.round(prevAmount/1000).toLocaleString()}천원) 대비 수주 진척이 둔화됨`;
+          momDesc = `지난달(${roundK_(prevAmount).toLocaleString()}천원) 대비 수주 진척이 둔화됨`;
         }
 
         // 수주 공백 및 간격(리드타임)
@@ -8471,7 +8482,7 @@ function dashGaugeSectionHtml_(title, metricKey, targetTotal, planTotal, actualT
 /** 보고서·대시보드 공용: 인상/인하/해약/유지증감 수치 모델 (금액 단위: 천원) */
 function dashPCModel_(d){
   d = d || {};
-  const k = function(w){ return Math.round((Number(w) || 0) / 1000); };
+  const k = function(w){ return roundK_((Number(w) || 0)); };
   const up = d.priceUp || {}, dn = d.priceDown || {}, can = d.cancel || {}, st = d.status || {};
   const reps = (typeof DASH_REP_LIST !== 'undefined') ? DASH_REP_LIST : [];
   const lst = function(l, n){ return (l || []).slice(0, n).map(function(x){ return { name: x.name, cnt: x.count || 0, amtK: k(x.amount), pct: x.pctAmount || 0 }; }); };
@@ -8500,7 +8511,7 @@ function dashPriceCancelSectionsHtml_(d){
   const down = d.priceDown || { overall: {}, byRep: [], byReceiver: [], byReason: [], byProduct: [] };
   const can = d.cancel || { overall: {}, byRep: {} };
   const cov = can.overall || {};
-  const kk = function(won){ return Math.round((Number(won) || 0) / 1000).toLocaleString('ko-KR'); };
+  const kk = function(won){ return roundK_((Number(won) || 0)).toLocaleString('ko-KR'); };
   const esc = function(t){ return String(t == null ? '' : t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); };
   // 전월 동기 대비 증감 배지. goodWhenUp: 증가가 좋은 지표(인상)면 true, 나쁜 지표(인하·해약)면 false
   function deltaBadge_(cur, prev, goodWhenUp, isCnt){
@@ -8700,7 +8711,7 @@ function renderDashboard(){
   function pct1_(a, b) { return b ? Math.round((a / b) * 1000) / 10 : 0; }
   function sgn_(v) { return (v > 0 ? '+' : '') + v; } // %p 등 소수 값용
   function sgnK_(v) { return (v > 0 ? '+' : '') + fmtK(v); } // 천원 값용(천단위 콤마)
-  function k_(won) { return Math.round((Number(won) || 0) / 1000); } // 원 -> 천원
+  function k_(won) { return roundK_((Number(won) || 0)); } // 원 -> 천원
 
   // 신호등 색상 헬퍼 함수
   function getTrafficColorBizTeam(myVal, teamAvg) {
@@ -8874,7 +8885,7 @@ function renderDashboard(){
       const cnt = r.orderCount;
       if (cnt > 0 && net > 0 && net === maxNet) tags.push({ t: '유증 확보 능력자', c: '#0f766e', d: '유지증가 플러스 · 지사 최고 (' + net.toLocaleString('ko-KR') + '천원)' });
       if (cnt > 0 && r.orderAmt >= avgOrd) tags.push({ t: '안정적 수주 능력자', c: '#1d4ed8', d: '수주 ' + r.orderAmt.toLocaleString('ko-KR') + '천원 ≥ 컨설턴트 평균 ' + Math.round(avgOrd).toLocaleString('ko-KR') + '천원' });
-      if (cnt > 0 && brUnit > 0 && (Number(bo.avgAmount) || 0) >= brUnit) tags.push({ t: '수준단가 확보 능력자', c: '#b45309', d: '건당 ' + Math.round((Number(bo.avgAmount) || 0) / 1000).toLocaleString('ko-KR') + '천원 ≥ 지사 평균 ' + Math.round(brUnit / 1000).toLocaleString('ko-KR') + '천원' });
+      if (cnt > 0 && brUnit > 0 && (Number(bo.avgAmount) || 0) >= brUnit) tags.push({ t: '수준단가 확보 능력자', c: '#b45309', d: '건당 ' + roundK_((Number(bo.avgAmount) || 0)).toLocaleString('ko-KR') + '천원 ≥ 지사 평균 ' + roundK_(brUnit).toLocaleString('ko-KR') + '천원' });
       if (cnt > 0 && (Number(bo.monthlyOrderCount) || 0) > 0 && (Number(bo.monthlyStartRate) || 0) >= 50) tags.push({ t: '당월 개시 능력자', c: '#7c3aed', d: '당월 수주 당월 개시 ' + bo.monthlyStartRate + '%' });
       const growth = cnt > 0 && String(bo.momPace || '') === '전월 대비 가속';
       if (growth) tags.push({ t: '수주 성장 능력자', c: '#059669', d: '전월 대비 수주 스피드 향상' });
@@ -13667,15 +13678,15 @@ function submitNewCancelRow(){
  const fields = collectCancelFormValues();  
  if (!validateCancelRow(fields)) return;  
  if (!fields['유형']) fields['유형'] = '직접등록';  
+ let allowDup = false;
  const cNo = String(fields['계약번호'] || '').trim();
  if (cNo && cNo !== 'N' && typeof CANCEL_ROWS === 'object') {
    const dup = CANCEL_ROWS.find(r => String(r.계약번호 || '').trim() === cNo);
    if (dup) {
-     if (!confirm(`⚠️ 이미 등록된 계약건입니다!\n\n- 계약번호: ${cNo}\n- 기존 계약처명: ${dup.계약처명 || '미확인'}\n- 접수일: ${dup.접수일 || '-'}\n\n그래도 중복 등록하시겠습니까?`)) {
+     if (!confirm(`⚠️ 이미 등록된 계약건입니다!\n\n- 계약번호: ${cNo}\n- 기존 계약처명: ${dup.계약처명 || '미확인'}\n- 접수일: ${dup.접수일 || '-'}\n- 확정일: ${dup.확정일 || '미정'}\n\n그래도 중복 등록하시겠습니까?`)) {
        return;
      }
-     saveNewCancelRow_(fields, true);
-     return;
+     allowDup = true;
    }
  }  
  if (SIM_MODE) {  
@@ -13688,7 +13699,7 @@ function submitNewCancelRow(){
  }  
  scheduleDependentCachesRefresh_();
  scheduleSnapshotRefreshForMonths_([yearMonthOf_(fields['확정일'])]);  
- saveNewCancelRow_(fields, false);  
+ saveNewCancelRow_(fields, allowDup);  
 }
 
 function saveNewCancelRow_(fields, allowDuplicate){  
@@ -19809,9 +19820,9 @@ function buildCoachingAiReport_(d, ym, cat, rep){
     if (mRep && mRep.수주 !== undefined && mRep.수주 !== null && mRep.수주 !== '') {
       act = Number(mRep.수주) || 0;
     } else if (prof.curAmount) {
-      act = Math.round(Number(prof.curAmount) / 1000);
+      act = roundK_(Number(prof.curAmount));
     } else if (dRep && dRep.amount) {
-      act = Math.round(Number(dRep.amount) / 1000);
+      act = roundK_(Number(dRep.amount));
     }
     
     const pct = tgt ? Math.round((act / tgt) * 100) : 0;
@@ -19951,8 +19962,8 @@ function buildCoachingAiReport_(d, ym, cat, rep){
       </td>
       <td class="center" style="font-size:11px;">${testStatusHtml}</td>
       <td class="center" style="font-weight:700;">${r.startRate}%</td>
-      <td class="num" style="color:#64748b;">${fmtK(Math.round(r.cancelAmount/1000))}천원</td>
-      <td class="num" style="color:#059669; font-weight:700;">+${fmtK(Math.round(r.priceUpAmount/1000))}천원</td>
+      <td class="num" style="color:#64748b;">${fmtK(roundK_(r.cancelAmount))}천원</td>
+      <td class="num" style="color:#059669; font-weight:700;">+${fmtK(roundK_(r.priceUpAmount))}천원</td>
       <td class="center" style="font-weight:700; color:#1d4ed8;">${r.contributionRate}%</td>
     </tr>`;
   }).join('');
@@ -20076,7 +20087,7 @@ function buildCoachingAiReport_(d, ym, cat, rep){
 `;
   repRows.forEach(function(r, idx){
     const gapStr = r.allCount > 1 ? (r.avgGapDays > 0 ? (r.avgGapDays + '일') : '월중 균등') : (r.amount === 0 ? '도약 준비' : '측정중');
-    text += `${idx+1}. ${r.name}: 당월 ${fmtK(r.amount)}천원(목표 ${fmtK(r.target)}천원, ${r.pct}%), ${r.curCount}건, 단가 ${fmtK(r.curAvg)}원 | 전기간 누적 ${r.allCount}건(단가 ${fmtK(r.allAvg)}원), 주기 ${gapStr}, 시기 ${r.timingStyle}, 개척 ${r.pioneerRate}%, 업종 ${r.industry}, 페이스: ${r.momPace}, 유형: ${r.archetype}, 개시율 ${r.startRate}%, 유지감소 ${fmtK(Math.round(r.cancelAmount/1000))}천원, 유지증가 +${fmtK(Math.round(r.priceUpAmount/1000))}천원, 지사기여율 ${r.contributionRate}%
+    text += `${idx+1}. ${r.name}: 당월 ${fmtK(r.amount)}천원(목표 ${fmtK(r.target)}천원, ${r.pct}%), ${r.curCount}건, 단가 ${fmtK(r.curAvg)}원 | 전기간 누적 ${r.allCount}건(단가 ${fmtK(r.allAvg)}원), 주기 ${gapStr}, 시기 ${r.timingStyle}, 개척 ${r.pioneerRate}%, 업종 ${r.industry}, 페이스: ${r.momPace}, 유형: ${r.archetype}, 개시율 ${r.startRate}%, 유지감소 ${fmtK(roundK_(r.cancelAmount))}천원, 유지증가 +${fmtK(roundK_(r.priceUpAmount))}천원, 지사기여율 ${r.contributionRate}%
 `;
   });
   text += `
@@ -20108,7 +20119,7 @@ function buildRiskAiReport_(d, ym, cat, rep){
 
   // 단가인상: priceUp.overall.amount는 '원' 단위이므로 '천원'으로 정확히 환산
   const upAmtRaw = Number(priceUp.overall && priceUp.overall.amount) || 0; // 원 (e.g. 280,000원)
-  const upAmtK = Math.round(upAmtRaw / 1000); // 천원 환산 (e.g. 280천원)
+  const upAmtK = roundK_(upAmtRaw); // 천원 환산 (e.g. 280천원)
   const upCnt = Number(priceUp.overall && priceUp.overall.count) || 0;
   const rstAmt = Number(actual.재개시) || 0; // 천원 (e.g. 50천원)
 
