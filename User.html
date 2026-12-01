@@ -12745,7 +12745,7 @@ lines.push('□ ' + m.label + ' * 목표 ' + fmtK(target) + '천원' + extraLabe
  lines[lines.length - 1] = sec.heading + ' *전체목표 ' + fmtK(u.total) + '천원';
  u.months.forEach(function(m){
  const rate = m.target ? Math.round((m.actual / m.target) * 100) : 0;
- lines.push('□ ' + m.month + '월 : ' + fmtK(m.target) + '천원/' + fmtK(m.actual) + '천원(' + rate + '%)');
+ lines.push('□ ' + m.month + '월 : ' + fmtK(m.actual) + '천원/' + fmtK(m.target) + '천원(' + rate + '%)');
  lines.push(' - 당일 : ' + fmtK(m.today) + '천원');
  });
  }
@@ -12814,8 +12814,8 @@ function buildFullDailyReportHtml_(mode){
  '<span style="color:#c0392b; font-weight:700;">' + escHtml(m[4]) + escHtml(m[5]) + '</span>';  
  }  
  // 6. 1분기 업셀링: 월 실적(달성률) 빨강, 당일 파랑
- const mu = line.match(/^(□ \d월 : [\d,]+천원\/)(.+)$/);
- if (mu) return escHtml(mu[1]) + '<span style="color:#c0392b; font-weight:700;">' + escHtml(mu[2]) + '</span>';
+ const mu = line.match(/^(□ \d월 : )([\d,]+천원)(\/[\d,]+천원)(\([\d]+%\))$/);
+ if (mu) { const red_ = function(v){ return '<span style="color:#c0392b; font-weight:700;">' + escHtml(v) + '</span>'; }; return escHtml(mu[1]) + red_(mu[2]) + escHtml(mu[3]) + red_(mu[4]); }
  const mt = line.match(/^( - 당일 : )([\d,-]+천원)$/);
  if (mt) return escHtml(mt[1]) + '<span style="color:#1a56db; font-weight:700;">' + escHtml(mt[2]) + '</span>';
  // 6. 초중등 CCTV 법제화: "- 제안 : 8건/260,500천원" → 건수 파랑, 금액 빨강
