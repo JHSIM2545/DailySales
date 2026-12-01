@@ -16669,6 +16669,27 @@ function upsellTableHtml_(){
  return html + '</tbody></table></div>';
 }
 
+function schoolCctvTableHtml_(){
+ const g = SCHOOL_CCTV_REPORT && SCHOOL_CCTV_REPORT.groups;
+ let html = '<div class="status-target-title" style="margin-top:12px;">초중등 CCTV 법제화 (금액 단위: 천원)</div>';
+ if (!g) return html + '<div class="loading">집계 조회 실패 (학교 CCTV 화면에서 확인)</div>';
+ const total = { target: 0, proposal: { n: 0, amt: 0 }, contract: { n: 0, amt: 0 } };
+ [g.s1, g.other, g.unknown].forEach(function(o){
+ total.target += o.target;
+ ['proposal','contract'].forEach(function(k){ total[k].n += o[k].n; total[k].amt += o[k].amt; });
+ });
+ const cols = [ ['당사 고객 학교', g.s1], ['타사 이용 학교', g.other], ['미이용·미확인', g.unknown], ['합계', total] ];
+ const row = function(label, pick, cls){ return '<tr' + (cls || '') + '><th>' + label + '</th>' + cols.map(function(c){ return '<td class="num">' + fmtK(pick(c[1])) + '</td>'; }).join('') + '</tr>'; };
+ html += '<div class="grid-wrap" style="height:auto; overflow-x:auto;" data-no-auto-fit="1"><table class="status-summary daily-report-table">';
+ html += '<thead><tr><th style="width:90px;"></th>' + cols.map(function(c){ return '<th>' + c[0] + '</th>'; }).join('') + '</tr></thead><tbody>';
+ html += row('대상(교)', function(o){ return o.target; });
+ html += row('제안(건)', function(o){ return o.proposal.n; });
+ html += row('제안금액', function(o){ return o.proposal.amt; });
+ html += row('수주(건)', function(o){ return o.contract.n; }, ' class="daily-actual-row"');
+ html += row('수주금액', function(o){ return o.contract.amt; }, ' class="daily-actual-row"');
+ return html + '</tbody></table></div>';
+}
+
 function extraDoorcamTableHtml(){
   const d = (EXTRA_PRODUCT_DATA && EXTRA_PRODUCT_DATA.AI도어캠) || {};
   const 판매량 = d.판매량 || {};
@@ -17025,6 +17046,9 @@ function renderDailyReport(){
  <div class="daily-panels-row">  
  <div class="daily-panel-col">${extraSafetyTableHtml()}</div>  
  <div class="daily-panel-col">${upsellTableHtml_()}</div>  
+ </div>
+ <div class="daily-panels-row">
+ <div class="daily-panel-col">${schoolCctvTableHtml_()}</div>
  </div>  
  </div>  
  <div style="flex:0 0 520px; width:520px;">${dailyReportTextBoxHtml()}</div>  
@@ -21522,7 +21546,7 @@ document.addEventListener('mousedown', function(e) {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
 </script>
-<script src="school-cctv.js?v=20261105a"></script>
+<script src="school-cctv.js?v=20261201a"></script>
 <script src="calculator.js?v=20261102b"></script>
 <script src="gemini-insights.js?v=20261106c"></script>
 <script src="rep-trend.js?v=20261103g"></script>

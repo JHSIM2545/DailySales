@@ -720,12 +720,28 @@
     });
     return out;
   }
+  /* 일일실적보고 좌측 표용: 당사 고객(에스원) / 타사 이용 / 미이용·미확인 학교로 나눠 대상·제안·수주(계약완료) 집계 */
+  function reportGroups(rows) {
+    function blank() { return { target: 0, proposal: { n: 0, amt: 0 }, contract: { n: 0, amt: 0 } }; }
+    var g = { s1: blank(), other: blank(), unknown: blank() };
+    rows.forEach(function (r) {
+      var c = String(r.guard_company || '').trim();
+      var o = c === '에스원' ? g.s1 : (!c || c === '미이용' || c === '확인불가' ? g.unknown : g.other);
+      var amt = numOrZero(r.quote_amount);
+      o.target++;
+      if (r.visit_result === '견적제출' || r.visit_result === '계약예정') { o.proposal.n++; o.proposal.amt += amt; }
+      else if (r.visit_result === '계약완료') { o.contract.n++; o.contract.amt += amt; }
+    });
+    return g;
+  }
   window.getSchoolCctvReportSummary_ = function (cb) {
     (async function () {
       try {
         var res = await db().from(TABLE).select('guard_company,visit_result,quote_amount').range(0, 999);
         if (res.error) throw res.error;
-        cb(reportSummarize(res.data || []));
+        var out = reportSummarize(res.data || []);
+        out.groups = reportGroups(res.data || []);
+        cb(out);
       } catch (e) { cb(null); }
     })();
   };
