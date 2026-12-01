@@ -2222,7 +2222,7 @@ function getTzToday() {
       const [ordRes, canRes, prcRes, rstRes] = await Promise.all([
         client.from('daily_orders').select('*'),
         client.from('daily_cancels').select('*'),
-        client.from('daily_price_changes').select('*'),
+        selectAll_(client, 'daily_price_changes'),
         client.from('daily_restarts').select('*')
       ]);
 
@@ -2324,7 +2324,22 @@ function getTzToday() {
         };
       });
 
-      return { success: true, date: ds, products: PRODUCTS, items: items };
+      // 1분기 업셀링: '인상' 건만, 기산일(billing_date)의 월로 구분. 당일 = 보고일(접수일 receipt_date)이 기준일인 건. 법인 제외.
+      const UPSELL_YEAR = 2027;
+      const upsell = { year: UPSELL_YEAR, total: 4870, months: [ { month: 1, target: 1623 }, { month: 2, target: 1623 }, { month: 3, target: 1624 } ].map(m => {
+        const mYm = UPSELL_YEAR + '-0' + m.month;
+        let cum = 0, today = 0;
+        (prcRes.data || []).forEach(r => {
+          if (r.category !== '인상' || r.gross_type === '법인') return;
+          if (String(r.billing_date || '').slice(0, 7) !== mYm) return;
+          const amt = Math.abs(safeNum_(r.diff_amount));
+          cum += amt;
+          if (String(r.receipt_date || '').slice(0, 10) === ds) today += amt;
+        });
+        return { month: m.month, target: m.target, actual: roundK_(cum), today: roundK_(today) };
+      }) };
+
+      return { success: true, date: ds, products: PRODUCTS, items: items, upsell: upsell };
     },
 
     getExtraProductReport: async function(token, dateStr) {
@@ -12432,13 +12447,11 @@ const FULL_REPORT_EXTRA_SECTIONS = [
  { key:'수주', label:'수주', unit:'천원' },  
  { key:'매출', label:'매출', unit:'천원' }  
  ] },  
- { heading: '6. 초중등 CCTV 법제화', groupKey: '학교CCTV', metrics: [] },
- { heading: '7. AI 도어캠', groupKey: 'AI도어캠', metrics: [  
- { key:'판매량', label:'수주', unit:'대' }  
- ] }  
+ { heading: '6. 1분기 업셀링', groupKey: '업셀링', metrics: [] }
 ];  
   
 var dailyReportDate = todayStr();  
+let DAILY_UPSELL = null; // 1분기 업셀링(천원): { year, total, months:[{month,target,actual,today}] }
 let DAILY_REPORT_DATA = null; // { [product]: item }  
 let DAILY_FORECAST_ORDERS = null; // 이 변수가 반드시 있어야 합니다!  
 let EXTRA_PRODUCT_DATA = null; // { 안전상품:{수주,매출}, AI도어캠:{판매량} }  
@@ -12496,6 +12509,7 @@ function loadSchoolCctvForDaily_(cb){
 }
 
 function applyDailyReportResult_(res){  
+ DAILY_UPSELL = res.upsell || null;
  dailyReportDate = res.date;  
  DAILY_REPORT_DATA = {};  
  (res.items || []).forEach(function(it){ DAILY_REPORT_DATA[it.상품] = it; });  
@@ -12614,6 +12628,20 @@ function extraSafetyTableHtml(){
  html += '</tbody></table></div>';  
  return html;  
 }  
+function upsellTableHtml_(){
+ const u = DAILY_UPSELL;
+ let html = '<div class="status-target-title" style="margin-top:12px;">1분기 업셀링 (' + (u ? u.year + '년 인상, ' : '') + '단위: 천원)</div>';
+ if (!u) return html + '<div class="loading">집계 조회 실패</div>';
+ const sum = function(k){ return u.months.reduce(function(a, m){ return a + (Number(m[k]) || 0); }, 0); };
+ const cols = u.months.concat([{ target: u.total, actual: sum('actual'), today: sum('today') }]);
+ const row = function(label, k, cls){ return '<tr' + (cls || '') + '><th>' + label + '</th>' + cols.map(function(m){ return '<td class="num">' + fmtK(m[k]) + '</td>'; }).join('') + '</tr>'; };
+ html += '<div class="grid-wrap" style="height:auto; overflow-x:auto;" data-no-auto-fit="1"><table class="status-summary daily-report-table">';
+ html += '<thead><tr><th style="width:70px;"></th>' + u.months.map(function(m){ return '<th>' + m.month + '월</th>'; }).join('') + '<th>합계</th></tr></thead><tbody>';
+ html += row('목표', 'target') + row('당일', 'today') + row('실적', 'actual', ' class="daily-actual-row"');
+ html += '<tr><th>달성률</th>' + cols.map(function(m){ return '<td class="num">' + dailyAchieve(m.actual, m.target) + '%</td>'; }).join('') + '</tr>';
+ return html + '</tbody></table></div>';
+}
+
 function extraDoorcamTableHtml(){  
  const d = (EXTRA_PRODUCT_DATA && EXTRA_PRODUCT_DATA.AI도어캠) || {};  
  const 판매량 = d.판매량 || {};  
@@ -12687,6 +12715,22 @@ lines.push('□ ' + m.label + ' * 목표 ' + fmtK(target) + '천원' + extraLabe
  lines.push('');  
  return;  
  }  
+ if (sec.groupKey === '업셀링') {
+ const u = DAILY_UPSELL;
+ if (!u) {
+ lines.push(sec.heading);
+ lines.push('□ 집계 조회 실패');
+ } else {
+ lines[lines.length - 1] = sec.heading + ' *전체목표 ' + fmtK(u.total) + '천원';
+ u.months.forEach(function(m){
+ const rate = m.target ? Math.round((m.actual / m.target) * 100) : 0;
+ lines.push('□ ' + m.month + '월 : ' + fmtK(m.target) + '천원/' + fmtK(m.actual) + '천원(' + rate + '%)');
+ lines.push(' - 당일 : ' + fmtK(m.today) + '천원');
+ });
+ }
+ lines.push('');
+ return;
+ }
  if (sec.groupKey === '학교CCTV') {
  // 초중등 CCTV 법제화: 학교 CCTV 집계 화면 데이터 사용. 제안 = 방문결과 '견적제출'+'계약예정'(건수/견적제출금액 합), 계약 = '계약완료'(건수/견적제출금액 합).
  const c = SCHOOL_CCTV_REPORT;
@@ -12748,6 +12792,11 @@ function buildFullDailyReportHtml_(mode){
  escHtml(m[3]) +  
  '<span style="color:#c0392b; font-weight:700;">' + escHtml(m[4]) + escHtml(m[5]) + '</span>';  
  }  
+ // 6. 1분기 업셀링: 월 실적(달성률) 빨강, 당일 파랑
+ const mu = line.match(/^(□ \d월 : [\d,]+천원\/)(.+)$/);
+ if (mu) return escHtml(mu[1]) + '<span style="color:#c0392b; font-weight:700;">' + escHtml(mu[2]) + '</span>';
+ const mt = line.match(/^( - 당일 : )([\d,-]+천원)$/);
+ if (mt) return escHtml(mt[1]) + '<span style="color:#1a56db; font-weight:700;">' + escHtml(mt[2]) + '</span>';
  // 6. 초중등 CCTV 법제화: "- 제안 : 8건/260,500천원" → 건수 파랑, 금액 빨강
  const mc = line.match(/^(- (?:제안|계약) : )(\d[\d,]*건)(\/)(\d[\d,]*천원)$/);
  if (mc) {
@@ -12864,7 +12913,7 @@ function renderDailyReport(){
  </div>  
  <div class="daily-panels-row">  
  <div class="daily-panel-col">${extraSafetyTableHtml()}</div>  
- <div class="daily-panel-col">${extraDoorcamTableHtml()}</div>  
+ <div class="daily-panel-col">${upsellTableHtml_()}</div>  
  </div>  
  </div>  
  <div style="flex:0 0 520px; width:520px;">${dailyReportTextBoxHtml()}</div>  

@@ -1902,7 +1902,7 @@ async function selectAll_(client, table){
       const [ordRes, canRes, prcRes, rstRes] = await Promise.all([
         client.from('daily_orders').select('*'),
         client.from('daily_cancels').select('*'),
-        client.from('daily_price_changes').select('*'),
+        selectAll_(client, 'daily_price_changes'),
         client.from('daily_restarts').select('*')
       ]);
 
@@ -2004,7 +2004,22 @@ async function selectAll_(client, table){
         };
       });
 
-      return { success: true, date: ds, products: PRODUCTS, items: items };
+      // 1분기 업셀링: '인상' 건만, 기산일(billing_date)의 월로 구분. 당일 = 보고일(접수일 receipt_date)이 기준일인 건. 법인 제외.
+      const UPSELL_YEAR = 2027;
+      const upsell = { year: UPSELL_YEAR, total: 4870, months: [ { month: 1, target: 1623 }, { month: 2, target: 1623 }, { month: 3, target: 1624 } ].map(m => {
+        const mYm = UPSELL_YEAR + '-0' + m.month;
+        let cum = 0, today = 0;
+        (prcRes.data || []).forEach(r => {
+          if (r.category !== '인상' || r.gross_type === '법인') return;
+          if (String(r.billing_date || '').slice(0, 7) !== mYm) return;
+          const amt = Math.abs(safeNum_(r.diff_amount));
+          cum += amt;
+          if (String(r.receipt_date || '').slice(0, 10) === ds) today += amt;
+        });
+        return { month: m.month, target: m.target, actual: roundK_(cum), today: roundK_(today) };
+      }) };
+
+      return { success: true, date: ds, products: PRODUCTS, items: items, upsell: upsell };
     },
 
     getExtraProductReport: async function(token, dateStr) {
