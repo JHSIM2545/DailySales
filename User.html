@@ -10,9 +10,20 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="영업일보">
 <script src="pwa-install.js"></script>
+<script src="search-dup.js?v=20261201c"></script>
 <script>
 /* 원 → 천원 반올림: 음수도 절댓값 기준 반올림(-111,500 → -112) */
 function roundK_(won){ const n = Number(won) || 0; const k = Math.round(Math.abs(n) / 1000); return (n < 0 && k) ? -k : k; }
+/* 1,000건 응답 제한과 무관하게 테이블 전체를 읽는다 */
+async function selectAll_(client, table){
+  let all = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await client.from(table).select('*').order('id', { ascending: false }).range(from, from + 999);
+    if (error) return { data: null, error: error };
+    all = all.concat(data || []);
+    if (!data || data.length < 1000) return { data: all, error: null };
+  }
+}
 </script>
   <script>
     (function() {
@@ -854,7 +865,7 @@ function getTzToday() {
     getOrderStartData: async function(token, yearMonth) {
       const client = getSupabase();
       if (!client) throw new Error('Supabase client not loaded');
-      const { data, error } = await client.from('daily_orders').select('*').order('id', { ascending: false });
+      const { data, error } = await selectAll_(client, 'daily_orders');
       if (error) throw error;
 
       const HEADERS = ['개시', '수주월', '개시월', '이월', '구분', '계약번호', '계약처명', '영업담당', '영업동기', '담당차량', '보고일', '계약일', '개시일', '기산일', '용역료', '상품', '그로스', '비고', '유형'];
@@ -1015,7 +1026,7 @@ function getTzToday() {
         if (!payload.allowDuplicate && record.contract_no && record.contract_no !== 'N') {
           const { data: dupCheck, error: dupErr } = await client
             .from('daily_orders')
-            .select('id, contract_no, customer_name, order_date, start_date')
+            .select('id, contract_no, customer_name, contract_date, start_date')
             .eq('contract_no', record.contract_no)
             .limit(1);
           if (!dupErr && dupCheck && dupCheck.length > 0) {
@@ -1071,7 +1082,7 @@ function getTzToday() {
     // 4. 해약중지
     getCancelData: async function(token, yearMonth) {
       const client = getSupabase();
-      const { data, error } = await client.from('daily_cancels').select('*').order('id', { ascending: false });
+      const { data, error } = await selectAll_(client, 'daily_cancels');
       if (error) throw error;
 
       const CANCEL_HEADERS = ['구분', '기준', '해약월', '계약번호', '계약처명', '영업담당', '담당차량', '접수일', '확정일', '용역료', '상품', '그로스', '해약유형', '유형', '사유'];
@@ -1235,7 +1246,7 @@ function getTzToday() {
     // 5. 인상인하
     getPriceData: async function(token, yearMonth) {
       const client = getSupabase();
-      const { data, error } = await client.from('daily_price_changes').select('*').order('id', { ascending: false });
+      const { data, error } = await selectAll_(client, 'daily_price_changes');
       if (error) throw error;
 
       const PRICE_HEADERS = ['구분', '기준', '반영월', '계약번호', '계약처명', '영업담당', '접수자', '담당차량', '접수일', '기산일', '금액', '現용역료', '인상인하율', '사유', '상품', '그로스', '유형', '비고'];
@@ -1387,7 +1398,7 @@ function getTzToday() {
     // 6. 재개시
     getRestartData: async function(token, yearMonth) {
       const client = getSupabase();
-      const { data, error } = await client.from('daily_restarts').select('*').order('id', { ascending: false });
+      const { data, error } = await selectAll_(client, 'daily_restarts');
       if (error) throw error;
 
       const RESTART_HEADERS = ['현상태', '재개시월', '계약번호', '계약처명', '영업담당', '담당차량', '재개시일', '용역료', '중지일', '공사담당', '상품', '그로스', '비고'];
@@ -1523,7 +1534,7 @@ function getTzToday() {
     // 7. 상품일보
     getProductDailyData: async function(token) {
       const client = getSupabase();
-      const { data, error } = await client.from('daily_product_reports').select('*').order('id', { ascending: false });
+      const { data, error } = await selectAll_(client, 'daily_product_reports');
       if (error) throw error;
 
       // 마지막 '매출일'(매출 전환일)은 PRODUCT_DAILY_HEADERS 의 12번째 항목이며, 행의 마지막 값은 행 ID 이다.
@@ -3735,6 +3746,7 @@ function getTzToday() {
         return {
           success: false,
           duplicate: !!(saveRes && saveRes.duplicate),
+          contractNo: f['계약번호'],
           type: parseRes.type,
           company: f['계약처명'] || f['서비스제공처'] || '미확인',
           error: (saveRes && saveRes.error) || '저장 실패'
@@ -5660,7 +5672,8 @@ td.prod-col, td.gross-col,
 </div>  
   
 <div id="toolbar-order" class="toolbar" style="display:none;">  
- <input type="text" id="searchBox" autocomplete="one-time-code" aria-autocomplete="none" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" placeholder="계약처명 / 계약번호 검색" oninput="render()">  
+ <input type="text" id="searchBox" autocomplete="one-time-code" aria-autocomplete="none" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" placeholder="계약처명 / 계약번호 전체 검색" enterkeyhint="search" onkeydown="if(event.key==='Enter'){setTimeout(function(){runGridSearch_('order')},0)}">
+ <button type="button" class="grid-search-btn" id="searchBoxBtn" title="검색" aria-label="검색" onclick="runGridSearch_('order')">🔍</button>  
 <span class="tb-break"></span>  
  <label class="chk"><input type="checkbox" id="onlyUnstartedOrder" checked onchange="render()">개시예정</label>  
  <span class="ym-filter-wrap" style="display:inline-flex; align-items:center; gap:4px; font-size:13px; color:#495057;">  
@@ -5679,7 +5692,8 @@ td.prod-col, td.gross-col,
  <span class="count" id="rowCount"></span>  
 </div>  
 <div id="toolbar-cancel" class="toolbar" style="display:none;">  
- <input type="text" id="cancelSearchBox" autocomplete="one-time-code" aria-autocomplete="none" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" placeholder="계약처명 / 계약번호 검색" oninput="renderCancel()">  
+ <input type="text" id="cancelSearchBox" autocomplete="one-time-code" aria-autocomplete="none" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" placeholder="계약처명 / 계약번호 전체 검색" enterkeyhint="search" onkeydown="if(event.key==='Enter'){setTimeout(function(){runGridSearch_('cancel')},0)}">
+ <button type="button" class="grid-search-btn" id="cancelSearchBoxBtn" title="검색" aria-label="검색" onclick="runGridSearch_('cancel')">🔍</button>  
 <span class="tb-break"></span>  
  <label class="chk"><input type="checkbox" id="onlyPendingCancel" checked onchange="renderCancel()">해약예정</label>  
  <span class="ym-filter-wrap" style="display:inline-flex; align-items:center; gap:4px; font-size:13px; color:#495057;">  
@@ -5698,7 +5712,8 @@ td.prod-col, td.gross-col,
  <span class="count" id="cancelRowCount"></span>  
 </div>  
 <div id="toolbar-price" class="toolbar" style="display:none;">  
- <input type="text" id="priceSearchBox" autocomplete="one-time-code" aria-autocomplete="none" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" placeholder="계약처명 / 계약번호 검색" oninput="renderPrice()">  
+ <input type="text" id="priceSearchBox" autocomplete="one-time-code" aria-autocomplete="none" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" placeholder="계약처명 / 계약번호 전체 검색" enterkeyhint="search" onkeydown="if(event.key==='Enter'){setTimeout(function(){runGridSearch_('price')},0)}">
+ <button type="button" class="grid-search-btn" id="priceSearchBoxBtn" title="검색" aria-label="검색" onclick="runGridSearch_('price')">🔍</button>  
 <span class="tb-break"></span>  
  <span class="radio-group">  
  <label><input type="radio" name="priceTypeFilter" value="" checked onchange="renderPrice()">전체</label>  
@@ -5722,7 +5737,8 @@ td.prod-col, td.gross-col,
  <span class="count" id="priceRowCount"></span>  
 </div>  
 <div id="toolbar-restart" class="toolbar" style="display:none;">  
- <input type="text" id="restartSearchBox" autocomplete="one-time-code" aria-autocomplete="none" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" placeholder="계약처명 / 계약번호 검색" oninput="renderRestart()">  
+ <input type="text" id="restartSearchBox" autocomplete="one-time-code" aria-autocomplete="none" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" placeholder="계약처명 / 계약번호 전체 검색" enterkeyhint="search" onkeydown="if(event.key==='Enter'){setTimeout(function(){runGridSearch_('restart')},0)}">
+ <button type="button" class="grid-search-btn" id="restartSearchBoxBtn" title="검색" aria-label="검색" onclick="runGridSearch_('restart')">🔍</button>  
 <span class="tb-break"></span>  
  <label class="chk"><input type="checkbox" id="onlyStoppedRestart" checked onchange="renderRestart()">재개시예정</label>  
  <span class="ym-filter-wrap" style="display:inline-flex; align-items:center; gap:4px; font-size:13px; color:#495057;">  
@@ -5745,7 +5761,8 @@ td.prod-col, td.gross-col,
   
 <div id="toolbar-product-daily" class="toolbar" style="display:none;">  
  <button class="primary" onclick="openAddProductDailyModal()">+ 등록</button>  
- <input autocomplete="one-time-code" aria-autocomplete="none" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" type="text" id="productDailySearchBox" placeholder="서비스제공처 / 계약번호 검색" oninput="renderProductDaily()">  
+ <input autocomplete="one-time-code" aria-autocomplete="none" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" type="text" id="productDailySearchBox" placeholder="서비스제공처 / 계약번호 전체 검색" enterkeyhint="search" onkeydown="if(event.key==='Enter'){setTimeout(function(){runGridSearch_('productdaily')},0)}">
+ <button type="button" class="grid-search-btn" id="productDailySearchBoxBtn" title="검색" aria-label="검색" onclick="runGridSearch_('productdaily')">🔍</button>  
 <span class="tb-break"></span>  
  <span class="ym-filter-wrap" style="display:inline-flex; align-items:center; gap:4px; font-size:13px; color:#495057;">  
      
@@ -9758,7 +9775,7 @@ function initYmFilterInputs_(){
 }
 
 function loadData(silent){  
- const yearMonth = getYmFilterVal_('order');  
+ const yearMonth = gridLoadYm_('order');  
  const cacheKey = 'orderStartData_' + yearMonth;  
  const cached = cacheGet_(cacheKey, GRID_CACHE_TTL_MS_);  
  if (cached) {  
@@ -9778,6 +9795,7 @@ function loadData(silent){
  if (!silent) setLoadingCursor(false);  
  if (data && data.error) { if (!silent) showLogin(data.error); return; }  
  cacheSet_(cacheKey, data);  
+ if (yearMonth !== gridLoadYm_('order')) return; // 조회 중 검색어·년월이 바뀐 늦은 응답은 무시  
  ROWS = (data && data.rows ? data.rows : []).map(r => {  
  const obj = { id: r[r.length-1] };  
  HEADERS.forEach((h,i) => obj[h] = r[i]);  
@@ -9795,16 +9813,18 @@ function loadData(silent){
   
 /* ===================== 정렬 ===================== */  
 function sortedRows(){  
- const filterText = (document.getElementById('searchBox')||{}).value || '';  
+ const filterText = gridQuery_('order');  
  const repFilter = (document.getElementById('repFilterOrder')||{}).value || '';  
  let list = ROWS.map(r => Object.assign({}, r, computeAutoFields(r)));  
  COL_BASE_.order = list;
- if (filterText) {  
- list = list.filter(r => String(r.계약처명||'').includes(filterText) || String(r.계약번호||'').includes(filterText));  
- }  
+ if (filterText.trim()) { // 검색 중에는 다른 조건 없이 전체에서 검색
+  list = list.filter(r => gridMatch_(filterText, r.계약처명, r.계약번호));
+ } else {
+  
  if (repFilter) list = list.filter(r => r.영업담당 === repFilter);  
  if (chkVal('onlyUnstartedOrder', true)) list = list.filter(r => r.구분 === '미개시');  
- if (chkVal('excludeGrossOrder', false)) list = list.filter(r => String(r.그로스 || '').trim() === '일반');  
+ if (chkVal('excludeGrossOrder', false)) list = list.filter(r => String(r.그로스 || '').trim() === '일반');
+ }
  list = applyColFilters_('order', list);
  const key = sortState.key, dir = sortState.dir === 'asc' ? 1 : -1;  
  list.sort((a,b) => {  
@@ -10192,6 +10212,7 @@ function closeModal(){ document.getElementById('modalOverlay').classList.remove(
 function submitNewRow(){  
  const fields = collectFormValues();  
  if (!validateRow(fields)) return;     
+ function send_(allowDup){
  const saveBtn = document.querySelector('#modalOverlay button.primary') || document.querySelector('#modalOverlay button:last-child');
  if (saveBtn) { saveBtn.disabled = true; saveBtn.innerText = 'DB 저장 중...'; }
  setSyncStatus('saving');  
@@ -10210,6 +10231,9 @@ function submitNewRow(){
      clearScopeCacheKeys_('orderStartData_');
      loadData(false);
      onDataChanged_('order');
+   } else if (res && res.duplicate) {
+     setSyncStatus('idle');
+     askDuplicateView_('order', fields['계약번호'], res.error, function(){ send_(true); });
    } else {  
      setSyncStatus('error', res && res.error);  
      alert('⚠️ DB 등록 실패: ' + (res && res.error ? res.error : '알 수 없는 오류'));  
@@ -10220,7 +10244,9 @@ function submitNewRow(){
    setSyncStatus('error', err);  
    alert('⚠️ DB 등록 통신 실패: ' + err);  
  })  
- .saveOrderStartRow(SESSION.token, { id: null, fields: fields });  
+ .saveOrderStartRow(SESSION.token, { id: null, fields: fields, allowDuplicate: !!allowDup });
+ }
+ send_(false);
 }  
   
 /* ===================== 해약중지 ===================== */  
@@ -10272,7 +10298,7 @@ function statusClassCancel(v){
 }  
   
 function loadCancelData(silent){  
- const yearMonth = getYmFilterVal_('cancel');  
+ const yearMonth = gridLoadYm_('cancel');  
  const cacheKey = 'cancelData_' + yearMonth;  
  const myGen = nextLoadGen_('cancel');  
  const cached = cacheGet_(cacheKey, GRID_CACHE_TTL_MS_);  
@@ -10294,6 +10320,7 @@ function loadCancelData(silent){
  if (!silent) setLoadingCursor(false);  
  if (data && data.error) { if (!silent) showLogin(data.error); return; }  
  cacheSet_(cacheKey, data);  
+ if (yearMonth !== gridLoadYm_('cancel')) return; // 조회 중 검색어·년월이 바뀐 늦은 응답은 무시  
  CANCEL_ROWS = (data && data.rows ? data.rows : []).map(r => {  
  const obj = { id: r[r.length-1] };  
  CANCEL_HEADERS.forEach((h,i) => obj[h] = r[i]);  
@@ -10311,15 +10338,19 @@ function loadCancelData(silent){
 }  
   
 function sortedCancelRows(){  
- const filterText = (document.getElementById('cancelSearchBox')||{}).value || '';  
+ const filterText = gridQuery_('cancel');  
  const repFilter = (document.getElementById('repFilterCancel')||{}).value || '';  
  let list = CANCEL_ROWS.map(r => Object.assign({}, r, computeAutoCancel(r)));  
  COL_BASE_.cancel = list;
- if (filterText) list = list.filter(r => String(r.계약처명||'').includes(filterText) || String(r.계약번호||'').includes(filterText));  
+ if (filterText.trim()) { // 검색 중에는 다른 조건 없이 전체에서 검색
+  list = list.filter(r => gridMatch_(filterText, r.계약처명, r.계약번호));
+ } else {
+
  if (repFilter) list = list.filter(r => r.영업담당 === repFilter);  
   
  if (chkVal('onlyPendingCancel', true)) list = list.filter(r => isPendingDate(r.확정일));  
- if (chkVal('excludeGrossCancel', false)) list = list.filter(r => String(r.그로스 || '').trim() === '일반');  
+ if (chkVal('excludeGrossCancel', false)) list = list.filter(r => String(r.그로스 || '').trim() === '일반');
+ }
  list = applyColFilters_('cancel', list);
  const key = cancelSortState.key, dir = cancelSortState.dir === 'asc' ? 1 : -1;  
  list.sort((a,b) => {  
@@ -10554,17 +10585,7 @@ function submitNewCancelRow(){
  const fields = collectCancelFormValues();  
  if (!validateCancelRow(fields)) return;  
  if (!fields['유형']) fields['유형'] = '직접등록';  
- const cNo = String(fields['계약번호'] || '').trim();
- if (cNo && cNo !== 'N' && typeof CANCEL_ROWS === 'object') {
-   const dup = CANCEL_ROWS.find(r => String(r.계약번호 || '').trim() === cNo);
-   if (dup) {
-     if (!confirm(`⚠️ 이미 등록된 계약건입니다!\n\n- 계약번호: ${cNo}\n- 기존 계약처명: ${dup.계약처명 || '미확인'}\n- 접수일: ${dup.접수일 || '-'}\n\n그래도 중복 등록하시겠습니까?`)) {
-       return;
-     }
-     saveNewCancelRow_(fields, true);
-     return;
-   }
- }     
+ function send_(allowDup){
  const saveBtn = document.querySelector('#cancelModalOverlay button.primary') || document.querySelector('#cancelModalOverlay button:last-child');
  if (saveBtn) { saveBtn.disabled = true; saveBtn.innerText = 'DB 저장 중...'; }
  setSyncStatus('saving');  
@@ -10583,6 +10604,9 @@ function submitNewCancelRow(){
      clearScopeCacheKeys_('cancelData_');
      loadCancelData(false);
      onDataChanged_('cancel');
+   } else if (res && res.duplicate) {
+     setSyncStatus('idle');
+     askDuplicateView_('cancel', fields['계약번호'], res.error, function(){ send_(true); });
    } else {  
      setSyncStatus('error', res && res.error);  
      alert('⚠️ DB 등록 실패: ' + (res && res.error ? res.error : '알 수 없는 오류'));  
@@ -10593,7 +10617,9 @@ function submitNewCancelRow(){
    setSyncStatus('error', err);  
    alert('⚠️ DB 등록 통신 실패: ' + err);  
  })  
- .saveCancelRow(SESSION.token, { id: null, fields: fields });  
+ .saveCancelRow(SESSION.token, { id: null, fields: fields, allowDuplicate: !!allowDup });
+ }
+ send_(false);
 }  
   
 /* ===================== 공용: 등록된 사용자 이름 목록 ===================== */  
@@ -10660,7 +10686,7 @@ function statusClassPrice(field, v){
 }  
   
 function loadPriceData(silent){  
- const yearMonth = getYmFilterVal_('price');  
+ const yearMonth = gridLoadYm_('price');  
  const cacheKey = 'priceData_' + yearMonth;  
  const cached = cacheGet_(cacheKey, GRID_CACHE_TTL_MS_);  
  if (cached) {  
@@ -10680,6 +10706,7 @@ function loadPriceData(silent){
  if (!silent) setLoadingCursor(false);  
  if (data && data.error) { if (!silent) showLogin(data.error); return; }  
  cacheSet_(cacheKey, data);  
+ if (yearMonth !== gridLoadYm_('price')) return; // 조회 중 검색어·년월이 바뀐 늦은 응답은 무시  
  PRICE_ROWS = (data && data.rows ? data.rows : []).map(r => {  
  const obj = { id: r[r.length-1] };  
  PRICE_HEADERS.forEach((h,i) => obj[h] = r[i]);  
@@ -10694,17 +10721,21 @@ function loadPriceData(silent){
 }  
   
 function sortedPriceRows(){  
- const filterText = (document.getElementById('priceSearchBox')||{}).value || '';  
+ const filterText = gridQuery_('price');  
  const repFilter = (document.getElementById('repFilterPrice')||{}).value || '';  
  const typeFilterEl = document.querySelector('input[name="priceTypeFilter"]:checked');  
  const typeFilter = typeFilterEl ? typeFilterEl.value : '';  
  let list = PRICE_ROWS.map(r => Object.assign({}, r, computeAutoPrice(r)));  
  COL_BASE_.price = list;
- if (filterText) list = list.filter(r => String(r.계약처명||'').includes(filterText) || String(r.계약번호||'').includes(filterText));  
+ if (filterText.trim()) { // 검색 중에는 다른 조건 없이 전체에서 검색
+  list = list.filter(r => gridMatch_(filterText, r.계약처명, r.계약번호));
+ } else {
+
  if (repFilter) list = list.filter(r => r.영업담당 === repFilter);  
  if (typeFilter) list = list.filter(r => r.구분 === typeFilter);  
  if (chkVal('onlyPendingPrice', true)) list = list.filter(r => isPendingDate(r.기산일));  
- if (chkVal('excludeGrossPrice', false)) list = list.filter(r => String(r.그로스 || '').trim() === '일반');  
+ if (chkVal('excludeGrossPrice', false)) list = list.filter(r => String(r.그로스 || '').trim() === '일반');
+ }
  list = applyColFilters_('price', list);
  const key = priceSortState.key, dir = priceSortState.dir === 'asc' ? 1 : -1;  
  list.sort((a,b) => {  
@@ -11008,7 +11039,7 @@ function computeAutoRestart(row){
 }  
   
 function loadRestartData(silent){  
- const yearMonth = getYmFilterVal_('restart');  
+ const yearMonth = gridLoadYm_('restart');  
  const cacheKey = 'restartData_' + yearMonth;  
  const cached = cacheGet_(cacheKey, GRID_CACHE_TTL_MS_);  
  if (cached) {  
@@ -11028,6 +11059,7 @@ function loadRestartData(silent){
  if (!silent) setLoadingCursor(false);  
  if (data && data.error) { if (!silent) showLogin(data.error); return; }  
  cacheSet_(cacheKey, data);  
+ if (yearMonth !== gridLoadYm_('restart')) return; // 조회 중 검색어·년월이 바뀐 늦은 응답은 무시  
  RESTART_ROWS = (data && data.rows ? data.rows : []).map(r => {  
  const obj = { id: r[r.length-1] };  
  RESTART_HEADERS.forEach((h,i) => obj[h] = r[i]);  
@@ -11042,14 +11074,18 @@ function loadRestartData(silent){
 }  
   
 function sortedRestartRows(){  
- const filterText = (document.getElementById('restartSearchBox')||{}).value || '';  
+ const filterText = gridQuery_('restart');  
  const repFilter = (document.getElementById('repFilterRestart')||{}).value || '';  
  let list = RESTART_ROWS.map(r => Object.assign({}, r, computeAutoRestart(r)));  
  COL_BASE_.restart = list;
- if (filterText) list = list.filter(r => String(r.계약처명||'').includes(filterText) || String(r.계약번호||'').includes(filterText));  
+ if (filterText.trim()) { // 검색 중에는 다른 조건 없이 전체에서 검색
+  list = list.filter(r => gridMatch_(filterText, r.계약처명, r.계약번호));
+ } else {
+
  if (repFilter) list = list.filter(r => r.영업담당 === repFilter);  
  if (chkVal('onlyStoppedRestart', false)) list = list.filter(r => String(r.현상태||'') === '중지');  
- if (chkVal('excludeGrossRestart', false)) list = list.filter(r => String(r.그로스 || '').trim() === '일반');  
+ if (chkVal('excludeGrossRestart', false)) list = list.filter(r => String(r.그로스 || '').trim() === '일반');
+ }
  list = applyColFilters_('restart', list);
  const key = restartSortState.key, dir = restartSortState.dir === 'asc' ? 1 : -1;  
  list.sort((a,b) => {  
@@ -11508,7 +11544,7 @@ function loadProductDailyData(silent){
 }  
   
 function sortedProductDailyRows(){  
-  const filterText = (document.getElementById('productDailySearchBox')||{}).value || '';  
+  const filterText = gridQuery_('productdaily');  
   const repFilter = (document.getElementById('repFilterProductDaily')||{}).value || '';  
   const gubunFilter = (document.getElementById('gubunFilterProductDaily')||{}).value || '';  
   const ymFilter = (document.getElementById('ymFilterProductDaily')||{}).value || productDailyGridYm || todayStr().slice(0, 7);  
@@ -11516,7 +11552,10 @@ function sortedProductDailyRows(){
 
   let list = PRODUCT_DAILY_ROWS.map(r => Object.assign({}, r, computeAutoProductDaily(r)));  
  COL_BASE_.productdaily = list;
-  if (filterText) list = list.filter(r => String(r.서비스제공처||'').includes(filterText) || String(r.계약번호||'').includes(filterText));  
+ if (filterText.trim()) { // 검색 중에는 다른 조건 없이 전체에서 검색
+  list = list.filter(r => gridMatch_(filterText, r.서비스제공처, r.계약번호));
+ } else {
+
   if (repFilter) list = list.filter(r => r.계약담당자 === repFilter);  
   if (gubunFilter) list = list.filter(r => r.구분 === gubunFilter);  
  // 상품일보 목록: 선택한 년월(기본 당월) 이후(당월 포함)가 매출예상월인 건만 표시. 매출예상월이 지난 건, 매출확정(매출) 건은 제외. 매출예상이 비어 있는 건은 보정 가능하도록 표시.
@@ -11527,7 +11566,7 @@ function sortedProductDailyRows(){
  const fYm_ = (String(r.매출여부||'').trim()==='매출' && r.매출일) ? String(r.매출일).slice(0,7) : parseForecastYm_(r.매출예상, r.보고일);  // 매출 건=매출월, 미매출=매출예상월 기준
  return !fYm_ || fYm_ >= pdYmSel_;
  });
-
+ }
  list = applyColFilters_('productdaily', list);
   const key = productDailySortState.key, dir = productDailySortState.dir === 'asc' ? 1 : -1;  
   const fcKey_ = function(r){ return String(r.매출예상||'').slice(0,10) || parseForecastYm_(r.매출예상, r.보고일) || ''; };

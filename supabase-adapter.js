@@ -1,5 +1,15 @@
 /* 원 → 천원 반올림: 음수도 절댓값 기준 반올림(-111,500 → -112) */
 function roundK_(won){ const n = Number(won) || 0; const k = Math.round(Math.abs(n) / 1000); return (n < 0 && k) ? -k : k; }
+/* 1,000건 응답 제한과 무관하게 테이블 전체를 읽는다 */
+async function selectAll_(client, table){
+  let all = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await client.from(table).select('*').order('id', { ascending: false }).range(from, from + 999);
+    if (error) return { data: null, error: error };
+    all = all.concat(data || []);
+    if (!data || data.length < 1000) return { data: all, error: null };
+  }
+}
 /**
  * S1 북서울지사 영업일보 - Supabase Backend Adapter
  * Google Apps Script의 google.script.run 호출을 브라우저에서 가로채 Supabase 데이터베이스와 직접 통신합니다.
@@ -646,7 +656,7 @@ function roundK_(won){ const n = Number(won) || 0; const k = Math.round(Math.abs
     getOrderStartData: async function(token, yearMonth) {
       const client = getSupabase();
       if (!client) throw new Error('Supabase client not loaded');
-      const { data, error } = await client.from('daily_orders').select('*').order('id', { ascending: false });
+      const { data, error } = await selectAll_(client, 'daily_orders');
       if (error) throw error;
 
       const HEADERS = ['개시', '수주월', '개시월', '이월', '구분', '계약번호', '계약처명', '영업담당', '영업동기', '담당차량', '보고일', '계약일', '개시일', '기산일', '용역료', '상품', '그로스', '비고', '유형'];
@@ -807,7 +817,7 @@ function roundK_(won){ const n = Number(won) || 0; const k = Math.round(Math.abs
         if (!payload.allowDuplicate && record.contract_no && record.contract_no !== 'N') {
           const { data: dupCheck, error: dupErr } = await client
             .from('daily_orders')
-            .select('id, contract_no, customer_name, order_date, start_date')
+            .select('id, contract_no, customer_name, contract_date, start_date')
             .eq('contract_no', record.contract_no)
             .limit(1);
           if (!dupErr && dupCheck && dupCheck.length > 0) {
@@ -863,7 +873,7 @@ function roundK_(won){ const n = Number(won) || 0; const k = Math.round(Math.abs
     // 4. 해약중지
     getCancelData: async function(token, yearMonth) {
       const client = getSupabase();
-      const { data, error } = await client.from('daily_cancels').select('*').order('id', { ascending: false });
+      const { data, error } = await selectAll_(client, 'daily_cancels');
       if (error) throw error;
 
       const CANCEL_HEADERS = ['구분', '기준', '해약월', '계약번호', '계약처명', '영업담당', '담당차량', '접수일', '확정일', '용역료', '상품', '그로스', '해약유형', '유형', '사유'];
@@ -1027,7 +1037,7 @@ function roundK_(won){ const n = Number(won) || 0; const k = Math.round(Math.abs
     // 5. 인상인하
     getPriceData: async function(token, yearMonth) {
       const client = getSupabase();
-      const { data, error } = await client.from('daily_price_changes').select('*').order('id', { ascending: false });
+      const { data, error } = await selectAll_(client, 'daily_price_changes');
       if (error) throw error;
 
       const PRICE_HEADERS = ['구분', '기준', '반영월', '계약번호', '계약처명', '영업담당', '접수자', '담당차량', '접수일', '기산일', '금액', '現용역료', '인상인하율', '사유', '상품', '그로스', '유형', '비고'];
@@ -1178,7 +1188,7 @@ function roundK_(won){ const n = Number(won) || 0; const k = Math.round(Math.abs
     // 6. 재개시
     getRestartData: async function(token, yearMonth) {
       const client = getSupabase();
-      const { data, error } = await client.from('daily_restarts').select('*').order('id', { ascending: false });
+      const { data, error } = await selectAll_(client, 'daily_restarts');
       if (error) throw error;
 
       const RESTART_HEADERS = ['현상태', '재개시월', '계약번호', '계약처명', '영업담당', '담당차량', '재개시일', '용역료', '중지일', '공사담당', '상품', '그로스', '비고'];
@@ -1314,7 +1324,7 @@ function roundK_(won){ const n = Number(won) || 0; const k = Math.round(Math.abs
     // 7. 상품일보
     getProductDailyData: async function(token) {
       const client = getSupabase();
-      const { data, error } = await client.from('daily_product_reports').select('*').order('id', { ascending: false });
+      const { data, error } = await selectAll_(client, 'daily_product_reports');
       if (error) throw error;
 
       const PRODUCT_DAILY_HEADERS = ['계약번호', '서비스제공처', '보고일', '계약담당자', '매출예상', '계약동기', '계약설치비', '계약기기비', '합계', '구분', '매출여부'];
