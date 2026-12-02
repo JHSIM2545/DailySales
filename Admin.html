@@ -8662,7 +8662,7 @@ function dashPriceCancelSectionsHtml_(d){
         '<div style="display:flex; flex-direction:column; gap:8px;">' + repLines + '</div></div>' +
       '<div style="flex:0 1 250px; min-width:220px; display:flex; flex-direction:column; gap:12px;">' +
         donut_('인상 유형별 비중', up.byReason, 'green') + donut_('인하 유형별 비중', down.byReason, 'red') + '</div>' +
-    '</div></div></div>';
+    '</div>' + (function(){ try { return upsellStatusHtml_(d.upsellStatus, true); } catch (e) { return ''; } })() + '</div></div>';
 
   // ---------- 4. 해약 ----------
   const reps = (typeof DASH_REP_LIST !== 'undefined') ? DASH_REP_LIST : [];
@@ -8734,7 +8734,7 @@ const UPSELL_ROSTER_ = [
   { group: '기술', members: [{ n: '박정훈' }, { n: '박광모', to: '2026-11' }, { n: '박수안', from: '2026-12' }, { n: '김상훈' }] },
   { group: 'CS관리자', members: [{ n: '최문혁' }, { n: '이재식' }, { n: '원종범' }] }
 ];
-function upsellStatusHtml_(u){
+function upsellStatusHtml_(u, compact){
   if (!u || !u.persons) return '';
   const esc = function(t){ return String(t == null ? '' : t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); };
   const yy = u.year || 2027, tg = u.targets || [1623, 1623, 1624];
@@ -8803,9 +8803,10 @@ function upsellStatusHtml_(u){
   const mHead = [0, 1, 2].map(function(i){
     return '<th colspan="2">' + (i + 1) + '월<br><span style="font-weight:600; font-size:11px;">목표 ' + fk(tg[i]) + '</span></th>';
   }).join('');
-  return '<div class="dash-section" id="dash-upselling" style="margin-top:16px;">' +
-    '<div class="dash-section-title"><span>업세일링현황 <span style="color:#e11d48; font-weight:900; letter-spacing:.2px;">(Value Up! Pride Up!)</span> &nbsp;' + yy + ' 1분기</span><span style="font-weight:600; font-size:12px; color:#475569;">전체목표 ' + fk(u.total) + '천원 · 단위: 천원</span></div>' +
-    '<div style="overflow-x:auto;"><table style="width:100%; font-size:13px; border-collapse:collapse;">' +
+  return '<div class="dash-section" id="dash-upselling" style="margin-top:' + (compact ? 14 : 16) + 'px;">' +
+    (compact ? '<style>#dash-upselling th,#dash-upselling td{padding:3px 5px !important;}</style>' : '') +
+    '<div class="dash-section-title"' + (compact ? ' style="font-size:15px;"' : '') + '><span>업세일링현황 <span style="color:#e11d48; font-weight:900; letter-spacing:.2px;">(Value Up! Pride Up!)</span> &nbsp;' + yy + ' 1분기</span><span style="font-weight:600; font-size:12px; color:#475569;">전체목표 ' + fk(u.total) + '천원 · 단위: 천원</span></div>' +
+    '<div style="overflow-x:auto;"><table style="width:100%; font-size:' + (compact ? 12 : 13) + 'px; border-collapse:collapse;">' +
     '<thead><tr><th rowspan="2">구분</th><th rowspan="2">성명</th><th colspan="2">1분기 합계<br><span style="font-weight:600; font-size:11px;">목표 ' + fk(u.total) + '</span></th>' + mHead + '</tr>' +
     '<tr>' + [0, 1, 2, 3].map(function(){ return '<th>확보금액</th><th>달성률</th>'; }).join('') + '</tr></thead>' +
     '<tbody>' + body + '</tbody></table></div>' +
@@ -9508,9 +9509,7 @@ function renderDashboard(){
       rowToday: netTodayRow_ || null, rowEnd: lastRow_
     };
   } catch (e) { window.DASH_REPORT_CTX_ = null; console.warn('보고서 컨텍스트 생성 실패', e); }
-  let finalHtml_ = html;
-  try { const up_ = upsellStatusHtml_(d && d.upsellStatus); if (up_) finalHtml_ = html.replace(/\s*<\/div>\s*$/, up_ + '</div>'); } catch (e) { console.warn('업세일링 현황 표시 실패', e); }
-  document.getElementById('content').innerHTML = finalHtml_; try { if (window.__pxAnim) setTimeout(window.__pxAnim.scan, 0); } catch (e) {}
+  document.getElementById('content').innerHTML = html; try { if (window.__pxAnim) setTimeout(window.__pxAnim.scan, 0); } catch (e) {}
   try { if (window.__gmPregen && window.salesAiPregen_) setTimeout(window.salesAiPregen_, 0); } catch (e) {}  
 }
 
