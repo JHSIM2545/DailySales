@@ -8188,51 +8188,34 @@ function upsellStatusHtml_(u, compact){
     '<style>#dash-upselling th,#dash-upselling td{padding:' + (compact ? '3px 4px' : '5px 7px') + ' !important; white-space:nowrap;}</style>' +
     '<div class="dash-section-title"' + (compact ? ' style="font-size:15px;"' : '') + '><span>업세일링현황 <span style="color:#e11d48; font-weight:900; letter-spacing:.2px;">(Value Up! Pride Up!)</span> &nbsp;' + yy + ' 1분기</span>' +
     '<span style="display:flex; align-items:center; gap:10px; font-weight:600; font-size:12px; color:#475569;">전체목표 ' + fk(u.total) + '천원 · 단위: 천원' +
-    '<button type="button" class="upsell-copy-btn" onclick="upsellCopyImage_(this)" style="font-size:12px; font-weight:700; padding:3px 10px; border:1px solid #94a3b8; border-radius:4px; background:#fff; color:#0f172a; cursor:pointer;">🖼 이미지 복사</button></span></div>' +
+    '<button type="button" class="upsell-xls-btn" onclick="upsellExportExcel_(this)" style="font-size:12px; font-weight:700; padding:3px 10px; border:1px solid #107c41; border-radius:4px; background:#fff; color:#107c41; cursor:pointer;">📊 엑셀 저장</button></span></div>' +
     '<div class="upsell-scroll" style="overflow-x:auto;"><table class="upsell-tbl" style="width:100%; font-size:' + (compact ? 11.5 : 13) + 'px; border-collapse:collapse;">' +
     '<thead>' + head1 + head2 + '</thead><tbody>' + body + '</tbody></table></div>' +
     '</div>';
 }
 
-/** 업세일링 현황 표만 이미지로 복사 (실패 시 PNG 저장으로 대체) */
-function upsellCopyImage_(btn){
+/** 업세일링 현황 표를 엑셀(.xls)로 저장 (포털의 다른 엑셀 저장과 동일한 방식) */
+function upsellExportExcel_(btn){
   const src = document.getElementById('dash-upselling');
-  if (!src) return;
-  const orig = btn ? btn.textContent : '';
-  const say = function(t, ms){ if (btn) { btn.textContent = t; setTimeout(function(){ btn.textContent = orig; }, ms || 2000); } };
-  if (!window.html2canvas) { say('라이브러리 로딩 중…', 1800); return; }
-  const wrap = document.createElement('div');
-  wrap.className = 'dashboard-view'; // 대시보드 표 스타일(.dashboard-view …)이 그대로 적용되도록
-  wrap.style.cssText = 'position:fixed; left:-99999px; top:0; width:max-content; background:#ffffff; padding:14px; font-family:\'Malgun Gothic\',\'맑은 고딕\',sans-serif;';
-  const clone = src.cloneNode(true);
-  const b = clone.querySelector('.upsell-copy-btn'); if (b && b.parentNode) b.parentNode.removeChild(b);
-  const sc = clone.querySelector('.upsell-scroll'); if (sc) sc.style.overflow = 'visible';
-  const tb = clone.querySelector('.upsell-tbl'); if (tb) { tb.style.width = 'auto'; tb.style.fontSize = '13px'; }
-  clone.querySelectorAll('.dash-section-title').forEach(function(t){ t.style.fontSize = '17px'; });
-  clone.style.marginTop = '0';
-  wrap.appendChild(clone);
-  document.body.appendChild(wrap);
-  say('이미지 생성 중…', 8000);
-  let resolveBlob, rejectBlob;
-  const blobPromise = new Promise(function(res, rej){ resolveBlob = res; rejectBlob = rej; });
-  blobPromise.catch(function(){});
-  let clipPromise;
-  try {
-    clipPromise = (navigator.clipboard && navigator.clipboard.write && window.ClipboardItem)
-      ? navigator.clipboard.write([ new ClipboardItem({ 'image/png': blobPromise }) ]) : Promise.reject(new Error('unsupported'));
-  } catch (e) { clipPromise = Promise.reject(e); }
-  clipPromise.catch(function(){});
-  html2canvas(wrap, { backgroundColor: '#ffffff', scale: 2 }).then(function(canvas){
-    if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
-    canvas.toBlob(function(blob){
-      if (!blob) { rejectBlob(new Error('blob')); say('이미지 생성 실패', 2500); return; }
-      resolveBlob(blob);
-      clipPromise.then(function(){ say('✅ 복사됨', 2200); }).catch(function(){
-        // 클립보드 복사가 막힌 환경: PNG 파일로 저장
-        try { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = '업세일링현황_' + new Date().toISOString().slice(0, 10) + '.png'; document.body.appendChild(a); a.click(); document.body.removeChild(a); say('PNG로 저장됨', 2500); } catch (e) { say('복사 실패', 2500); }
-      });
-    }, 'image/png');
-  }).catch(function(){ if (wrap.parentNode) wrap.parentNode.removeChild(wrap); rejectBlob(new Error('render')); say('이미지 생성 실패', 2500); });
+  const tb = src && src.querySelector('.upsell-tbl');
+  if (!tb) return;
+  const t = tb.cloneNode(true);
+  t.removeAttribute('style'); t.setAttribute('border', '1');
+  t.querySelectorAll('[title]').forEach(function(e){ e.removeAttribute('title'); });
+  const ttl = '업세일링현황 (Value Up! Pride Up!)  ' + ((src.querySelector('.dash-section-title span') || {}).textContent || '').replace(/^[\s\S]*?(\d{4}\s*1분기)\s*$/, '$1');
+  const html = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8">' +
+    '<style>table{border-collapse:collapse;} th,td{border:1px solid #94a3b8; padding:4px 8px; font-family:"Malgun Gothic",sans-serif; font-size:11pt; white-space:nowrap;}' +
+    'th{background:#c3d0e4; color:#000000; font-weight:bold; text-align:center;}</style></head><body>' +
+    '<div style="font-family:\'Malgun Gothic\',sans-serif; font-size:14pt; font-weight:bold;">' + ttl.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</div>' +
+    '<div style="font-family:\'Malgun Gothic\',sans-serif; font-size:10pt; color:#475569;">단위: 천원 · 달성률은 해당 월 지사 목표 대비</div>' +
+    t.outerHTML + '</body></html>';
+  const blob = new Blob(['﻿' + html], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = '업세일링현황_' + ((typeof todayStr === 'function') ? todayStr() : new Date().toISOString().slice(0, 10)) + '.xls';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(function(){ try { URL.revokeObjectURL(a.href); } catch (e) {} }, 4000);
+  if (btn) { const o = btn.textContent; btn.textContent = '✅ 저장됨'; setTimeout(function(){ btn.textContent = o; }, 2000); }
 }
 
 function renderDashboard(){  
