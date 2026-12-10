@@ -1542,8 +1542,8 @@ function getTzToday() {
     saveProductDailyRow: async function(token, payload) {
       const client = getSupabase();
       const fields = payload.fields || {};
-      const instFee = Number(String(fields['계약설치비'] || 0).replace(/[^0-9.-]/g, ''));
-      const devFee = Number(String(fields['계약기기비'] || 0).replace(/[^0-9.-]/g, ''));
+      const instFee = Number(String(fields['계약설치비'] || 0).replace(/[^0-9.-]/g, '')) || 0;
+      const devFee = Number(String(fields['계약기기비'] || 0).replace(/[^0-9.-]/g, '')) || 0;
       const status = fields['매출여부'] || '미매출';
       const reportDate = fields['보고일'] || null;
       const fIso = pdForecastIso_(fields['매출예상'], reportDate);
@@ -15286,7 +15286,7 @@ function fieldCellHtmlProductDaily(row, field, allRows){
       LIST_PRODUCT_DAILY_MOTIVE.map(o => `<option value="${o}" ${String(val)===String(o)?'selected':''}>${o}</option>`).join('') +
       `</select>`;
   } else if (field === '계약설치비' || field === '계약기기비') {
-    inner = `<input type="text" inputmode="numeric" autocomplete="one-time-code" aria-autocomplete="none" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" style="text-align:right;" value="${escAttr(commaFmt(val))}" oninput="formatMoneyInput(this)" onchange="onProductDailyFieldChange('${row.id}','${field}',moneyValue(this))">`;
+    inner = `<input type="text" inputmode="numeric" autocomplete="one-time-code" aria-autocomplete="none" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" style="text-align:right;" value="${escAttr(commaFmt(val))}" oninput="formatSignedMoneyInput(this)" onchange="onProductDailyFieldChange('${row.id}','${field}',signedMoneyValue(this))">`;
   } else if (field === '보고일') {
     inner = dateCellInputHtml('productdaily', row.id, '보고일', val);
   } else if (field === '매출예상') {
@@ -15437,8 +15437,8 @@ function buildProductDailyForm(){
     <div class="field"><label>계약담당자</label><select id="pdf_계약담당자" autocomplete="one-time-code">${LIST_PRODUCT_DAILY_REP.map(r=>`<option value="${r}">${r}</option>`).join('')}</select></div>
     <div class="field"><label>매출예상일</label><input type="date" id="pdf_매출예상" autocomplete="one-time-code" value="${defForecast}"></div>
     <div class="field"><label>계약동기</label><select id="pdf_계약동기" autocomplete="one-time-code"><option value="">선택</option>${LIST_PRODUCT_DAILY_MOTIVE.map(m=>`<option value="${m}">${m}</option>`).join('')}</select></div>
-    <div class="field"><label>계약설치비</label><input type="text" id="pdf_계약설치비" autocomplete="one-time-code" aria-autocomplete="none" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" inputmode="numeric" style="text-align:right;" oninput="formatMoneyInput(this); pdfUpdateTotal_()" onfocus="setTimeout(()=>this.select(),0)" onclick="this.select()"></div>
-    <div class="field"><label>계약기기비</label><input type="text" id="pdf_계약기기비" autocomplete="one-time-code" aria-autocomplete="none" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" inputmode="numeric" style="text-align:right;" oninput="formatMoneyInput(this); pdfUpdateTotal_()" onfocus="setTimeout(()=>this.select(),0)" onclick="this.select()"></div>
+    <div class="field"><label>계약설치비</label><input type="text" id="pdf_계약설치비" autocomplete="one-time-code" aria-autocomplete="none" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" inputmode="numeric" placeholder="음수(-) 입력 가능" style="text-align:right;" oninput="formatSignedMoneyInput(this); pdfUpdateTotal_()" onfocus="setTimeout(()=>this.select(),0)" onclick="this.select()"></div>
+    <div class="field"><label>계약기기비</label><input type="text" id="pdf_계약기기비" autocomplete="one-time-code" aria-autocomplete="none" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" inputmode="numeric" placeholder="음수(-) 입력 가능" style="text-align:right;" oninput="formatSignedMoneyInput(this); pdfUpdateTotal_()" onfocus="setTimeout(()=>this.select(),0)" onclick="this.select()"></div>
     <div class="field"><label>합계 (자동)</label><input type="text" id="pdf_합계" readonly tabindex="-1" value="0" style="text-align:right; font-weight:700; color:#1d4ed8; background:#f1f5f9;"></div>
     <div class="field"><label>구분</label><select id="pdf_구분" autocomplete="one-time-code">${LIST_PRODUCT_DAILY_GUBUN.map(g=>`<option value="${g}">${g}</option>`).join('')}</select></div>
     <div class="field"><label>매출여부</label><select id="pdf_매출여부" autocomplete="one-time-code" onchange="pdfOnSalesChange_(this.value)">${LIST_PRODUCT_DAILY_SALES.map(s=>`<option value="${s}" ${s==='미매출'?'selected':''}>${s}</option>`).join('')}</select></div>
@@ -15446,8 +15446,8 @@ function buildProductDailyForm(){
 }
 
 function pdfUpdateTotal_(){
-  const a = Number(moneyValue(document.getElementById('pdf_계약설치비') || {value:'0'})) || 0;
-  const b = Number(moneyValue(document.getElementById('pdf_계약기기비') || {value:'0'})) || 0;
+  const a = Number(signedMoneyValue(document.getElementById('pdf_계약설치비') || {value:'0'})) || 0;
+  const b = Number(signedMoneyValue(document.getElementById('pdf_계약기기비') || {value:'0'})) || 0;
   const el = document.getElementById('pdf_합계');
   if (el) el.value = commaFmt(a + b);
 }
@@ -15470,8 +15470,8 @@ function closeProductDailyModal(){
 
 function submitNewProductDailyRow(){
   const getVal = id => { const el = document.getElementById('pdf_' + id); return el ? el.value.trim() : ''; };
-  const instFee = Number(moneyValue(document.getElementById('pdf_계약설치비') || {value:0})) || 0;
-  const devFee = Number(moneyValue(document.getElementById('pdf_계약기기비') || {value:0})) || 0;
+  const instFee = Number(signedMoneyValue(document.getElementById('pdf_계약설치비') || {value:0})) || 0;
+  const devFee = Number(signedMoneyValue(document.getElementById('pdf_계약기기비') || {value:0})) || 0;
 
   if (getVal('계약번호') && !/^[A-Za-z]\d{0,7}$/i.test(getVal('계약번호'))) { alert('계약번호는 영문 1자리(T, M 등) 또는 영문+숫자(최대 8자리)로 입력하세요.'); return; }
   const fields = {
