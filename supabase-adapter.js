@@ -1348,8 +1348,8 @@ async function selectAll_(client, table){
     saveProductDailyRow: async function(token, payload) {
       const client = getSupabase();
       const fields = payload.fields || {};
-      const instFee = Number(String(fields['계약설치비'] || 0).replace(/[^0-9.-]/g, ''));
-      const devFee = Number(String(fields['계약기기비'] || 0).replace(/[^0-9.-]/g, ''));
+      const instFee = Number(String(fields['계약설치비'] || 0).replace(/[^0-9.-]/g, '')) || 0;
+      const devFee = Number(String(fields['계약기기비'] || 0).replace(/[^0-9.-]/g, '')) || 0;
 
       const record = {
         contract_no: fields['계약번호'] || 'T',
