@@ -8835,35 +8835,10 @@ function upsellStatusHtml_(u, compact){
     '<style>#dash-upselling th,#dash-upselling td{padding:' + (compact ? '3px 4px' : '5px 7px') + ' !important; white-space:nowrap;}</style>' +
     '<div class="dash-section-title"' + (compact ? ' style="font-size:15px;"' : '') + '><span>업세일링현황 <span style="color:#e11d48; font-weight:900; letter-spacing:.2px;">(Value Up! Pride Up!)</span> &nbsp;' + yy + ' 1분기</span>' +
     '<span style="display:flex; align-items:center; gap:10px; font-weight:600; font-size:12px; color:#475569;">전체목표 ' + fk(u.total) + '천원 · 단위: 천원' +
-    '<button type="button" class="upsell-xls-btn" onclick="upsellExportExcel_(this)" style="font-size:12px; font-weight:700; padding:3px 10px; border:1px solid #107c41; border-radius:4px; background:#fff; color:#107c41; cursor:pointer;">📊 엑셀 저장</button></span></div>' +
+    '</span></div>' +
     '<div class="upsell-scroll" style="overflow-x:auto;"><table class="upsell-tbl" style="width:100%; font-size:' + (compact ? 11.5 : 13) + 'px; border-collapse:collapse;">' +
     '<thead>' + head1 + head2 + '</thead><tbody>' + body + '</tbody></table></div>' +
     '</div>';
-}
-
-/** 업세일링 현황 표를 엑셀(.xls)로 저장 (포털의 다른 엑셀 저장과 동일한 방식) */
-function upsellExportExcel_(btn){
-  const src = document.getElementById('dash-upselling');
-  const tb = src && src.querySelector('.upsell-tbl');
-  if (!tb) return;
-  const t = tb.cloneNode(true);
-  t.removeAttribute('style'); t.setAttribute('border', '1');
-  t.querySelectorAll('[title]').forEach(function(e){ e.removeAttribute('title'); });
-  t.querySelectorAll('.upsell-rank').forEach(function(e){ e.removeAttribute('style'); e.textContent = e.getAttribute('data-rank') + '위 '; });
-  const ttl = '업세일링현황 (Value Up! Pride Up!)  ' + ((src.querySelector('.dash-section-title span') || {}).textContent || '').replace(/^[\s\S]*?(\d{4}\s*1분기)\s*$/, '$1');
-  const html = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8">' +
-    '<style>table{border-collapse:collapse;} th,td{border:1px solid #94a3b8; padding:4px 8px; font-family:"Malgun Gothic",sans-serif; font-size:11pt; white-space:nowrap;}' +
-    'th{background:#c3d0e4; color:#000000; font-weight:bold; text-align:center;}</style></head><body>' +
-    '<div style="font-family:\'Malgun Gothic\',sans-serif; font-size:14pt; font-weight:bold;">' + ttl.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</div>' +
-    '<div style="font-family:\'Malgun Gothic\',sans-serif; font-size:10pt; color:#475569;">단위: 천원 · 달성률은 해당 월 지사 목표 대비</div>' +
-    t.outerHTML + '</body></html>';
-  const blob = new Blob(['﻿' + html], { type: 'application/vnd.ms-excel;charset=utf-8;' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = '업세일링현황_' + ((typeof todayStr === 'function') ? todayStr() : new Date().toISOString().slice(0, 10)) + '.xls';
-  document.body.appendChild(a); a.click(); document.body.removeChild(a);
-  setTimeout(function(){ try { URL.revokeObjectURL(a.href); } catch (e) {} }, 4000);
-  if (btn) { const o = btn.textContent; btn.textContent = '✅ 저장됨'; setTimeout(function(){ btn.textContent = o; }, 2000); }
 }
 
 function renderDashboard(){  
@@ -21710,6 +21685,6 @@ document.addEventListener('mousedown', function(e) {
 <script src="speedometer.js?v=20261106a"></script>
 <script src="flag-sync.js?v=20261102b"></script>
 <script src="past-perf.js?v=20261030b"></script>
-<script src="portal-extras.js?v=20261106a"></script>
+<script src="portal-extras.js?v=20261215a"></script>
 </body>
 </html>

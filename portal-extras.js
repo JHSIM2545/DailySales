@@ -1519,19 +1519,36 @@
     var sp = el.querySelector('span');
     return ((sp && sp.textContent) || '대시보드').replace(/\s+/g, ' ').trim();
   }
+  /* 업세일링 현황 표: 카드 폭보다 넓어 가로 스크롤되므로, 전체 폭으로 펼친 복제본을 화면 밖에 만들어 캡처한다 */
+  function capPrepUpsell(src) {
+    var wrap = document.createElement('div');
+    wrap.className = 'dashboard-view';
+    wrap.style.cssText = 'position:fixed;left:-99999px;top:0;width:max-content;background:#ffffff;padding:14px;font-family:\'Malgun Gothic\',\'맑은 고딕\',sans-serif;';
+    var c = src.cloneNode(true), i, a;
+    c.removeAttribute('data-cap-title'); c.removeAttribute('data-pxcap'); c.style.marginTop = '0';
+    a = c.querySelectorAll('.pxcap-btn'); for (i = 0; i < a.length; i++) a[i].parentNode.removeChild(a[i]);
+    a = c.querySelectorAll('.upsell-scroll'); for (i = 0; i < a.length; i++) a[i].style.overflow = 'visible';
+    a = c.querySelectorAll('.upsell-tbl'); for (i = 0; i < a.length; i++) { a[i].style.width = 'auto'; a[i].style.fontSize = '13px'; }
+    a = c.querySelectorAll('.dash-section-title'); for (i = 0; i < a.length; i++) a[i].style.fontSize = '17px';
+    wrap.appendChild(c); document.body.appendChild(wrap);
+    return wrap;
+  }
   function capRun(el) {
     var title = capTitle(el);
+    var tgt = el, tmp = null;
+    if (el.id === 'dash-upselling') { try { tmp = capPrepUpsell(el); tgt = tmp; } catch (e) { tmp = null; tgt = el; } }
+    var cleanup = function () { if (tmp && tmp.parentNode) tmp.parentNode.removeChild(tmp); };
     window.__pxCapturing = true;
     try { pxFinishAll(); } catch (e) { /* noop */ }
     loadH2C(function (ok) {
-      if (!ok) { window.__pxCapturing = false; alert('이미지 라이브러리를 불러오지 못했습니다. 네트워크를 확인해 주세요.'); return; }
+      if (!ok) { cleanup(); window.__pxCapturing = false; alert('이미지 라이브러리를 불러오지 못했습니다. 네트워크를 확인해 주세요.'); return; }
       /* 애니메이션 확정 후 두 프레임 뒤에 캡처 */
       requestAnimationFrame(function () { requestAnimationFrame(function () {
-      window.html2canvas(el, {
+      window.html2canvas(tgt, {
         backgroundColor: '#ffffff', scale: 2, useCORS: true, logging: false,
         onclone: function (doc) { var a = doc.querySelectorAll('.pxcap-btn'), i; for (i = 0; i < a.length; i++) a[i].style.display = 'none';
           var g = doc.querySelectorAll('[data-cap-title] > div:nth-child(2)'); for (i = 0; i < g.length; i++) { if (g[i].parentNode.getAttribute('data-cap-title').indexOf('1.') === 0) { g[i].style.gridTemplateColumns = 'repeat(2, minmax(0, 1fr))'; g[i].parentNode.style.width = '860px'; } } }
-      }).then(function (cv) { window.__pxCapturing = false; capShow(cv, title); }).catch(function (e) { window.__pxCapturing = false; alert('이미지 생성 실패: ' + (e && e.message || e)); });
+      }).then(function (cv) { cleanup(); window.__pxCapturing = false; capShow(cv, title); }).catch(function (e) { cleanup(); window.__pxCapturing = false; alert('이미지 생성 실패: ' + (e && e.message || e)); });
       }); });
     });
   }
@@ -1572,6 +1589,15 @@
   function capScan() {
     var dv = document.querySelector('#content .dashboard-view');
     if (!dv) return;
+    var up = dv.querySelector('#dash-upselling');
+    if (up && !up.getAttribute('data-pxcap')) {
+      var ut = up.querySelector('.dash-section-title > span:last-child');
+      if (ut) {
+        up.setAttribute('data-pxcap', '1');
+        up.setAttribute('data-cap-title', '업세일링현황 (Value Up! Pride Up!) 2027 1분기');
+        ut.appendChild(capMkBtn(up));
+      }
+    }
     var all = dv.querySelectorAll('div'), i, el, st;
     for (i = 0; i < all.length; i++) {
       el = all[i];
