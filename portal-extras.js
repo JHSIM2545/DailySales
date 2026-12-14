@@ -1544,11 +1544,16 @@
       if (!ok) { cleanup(); window.__pxCapturing = false; alert('이미지 라이브러리를 불러오지 못했습니다. 네트워크를 확인해 주세요.'); return; }
       /* 애니메이션 확정 후 두 프레임 뒤에 캡처 */
       requestAnimationFrame(function () { requestAnimationFrame(function () {
+      try { tgt.setAttribute('data-cap-target', '1'); } catch (e) { /* noop */ }
       window.html2canvas(tgt, {
         backgroundColor: '#ffffff', scale: 2, useCORS: true, logging: false,
         onclone: function (doc) { var a = doc.querySelectorAll('.pxcap-btn'), i; for (i = 0; i < a.length; i++) a[i].style.display = 'none';
+          /* 영업 속도계: 게이지 카드를 화면 폭과 상관없이 2x2 로 배치해서 캡처 (한 줄로 길게 늘어지지 않게) */
+          var sg = doc.querySelectorAll('.sp-grid'); for (i = 0; i < sg.length; i++) sg[i].style.gridTemplateColumns = 'repeat(2, minmax(0, 1fr))';
+          var ct = doc.querySelector('[data-cap-target]');
+          if (ct && ct.querySelector('.sp-grid') && !ct.getAttribute('data-cap-title')) { ct.style.width = '860px'; }
           var g = doc.querySelectorAll('[data-cap-title] > div:nth-child(2)'); for (i = 0; i < g.length; i++) { if (g[i].parentNode.getAttribute('data-cap-title').indexOf('1.') === 0) { g[i].style.gridTemplateColumns = 'repeat(2, minmax(0, 1fr))'; g[i].parentNode.style.width = '860px'; } } }
-      }).then(function (cv) { cleanup(); window.__pxCapturing = false; capShow(cv, title); }).catch(function (e) { cleanup(); window.__pxCapturing = false; alert('이미지 생성 실패: ' + (e && e.message || e)); });
+      }).then(function (cv) { try { tgt.removeAttribute('data-cap-target'); } catch (e) { /* noop */ } cleanup(); window.__pxCapturing = false; capShow(cv, title); }).catch(function (e) { try { tgt.removeAttribute('data-cap-target'); } catch (e2) { /* noop */ } cleanup(); window.__pxCapturing = false; alert('이미지 생성 실패: ' + (e && e.message || e)); });
       }); });
     });
   }
