@@ -1550,8 +1550,14 @@
         onclone: function (doc) { var a = doc.querySelectorAll('.pxcap-btn'), i; for (i = 0; i < a.length; i++) a[i].style.display = 'none';
           /* 영업 속도계: 게이지 카드를 화면 폭과 상관없이 2x2 로 배치해서 캡처 (한 줄로 길게 늘어지지 않게) */
           var sg = doc.querySelectorAll('.sp-grid'); for (i = 0; i < sg.length; i++) sg[i].style.gridTemplateColumns = 'repeat(2, minmax(0, 1fr))';
+          /* 게이지(SVG)가 width:100% 로 되어 있으면 캡처 때 크기 계산이 어긋나 한쪽으로 치우치고 잘리므로, 고정 크기로 바꿔 가운데 정렬 */
+          var gs = doc.querySelectorAll('.sp-grid svg'); for (i = 0; i < gs.length; i++) {
+            gs[i].setAttribute('width', '240'); gs[i].setAttribute('height', '146');
+            gs[i].style.cssText = 'display:block;width:240px;height:146px;max-width:none;margin:0;';
+            if (gs[i].parentNode) gs[i].parentNode.style.cssText = (gs[i].parentNode.getAttribute('style') || '') + ';display:flex;justify-content:center;';
+          }
           var ct = doc.querySelector('[data-cap-target]');
-          if (ct && ct.querySelector('.sp-grid') && !ct.getAttribute('data-cap-title')) { ct.style.width = '860px'; }
+          if (ct && ct.querySelector('.sp-grid') && !ct.getAttribute('data-cap-title')) { ct.style.width = '720px'; }
           var g = doc.querySelectorAll('[data-cap-title] > div:nth-child(2)'); for (i = 0; i < g.length; i++) { if (g[i].parentNode.getAttribute('data-cap-title').indexOf('1.') === 0) { g[i].style.gridTemplateColumns = 'repeat(2, minmax(0, 1fr))'; g[i].parentNode.style.width = '860px'; } } }
       }).then(function (cv) { try { tgt.removeAttribute('data-cap-target'); } catch (e) { /* noop */ } cleanup(); window.__pxCapturing = false; capShow(cv, title); }).catch(function (e) { try { tgt.removeAttribute('data-cap-target'); } catch (e2) { /* noop */ } cleanup(); window.__pxCapturing = false; alert('이미지 생성 실패: ' + (e && e.message || e)); });
       }); });
