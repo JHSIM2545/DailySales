@@ -37,6 +37,7 @@
     '#mkMenu .mk-btns{display:flex;gap:6px;margin-top:8px;}' +
     '#mkMenu button{flex:1;padding:6px 4px;border-radius:6px;border:1px solid #cbd5e1;background:#f8fafc;cursor:pointer;font-size:12px;}' +
     '#mkMenu button.mk-save{background:#2563eb;color:#fff;border-color:#2563eb;}' +
+    '#mkMenu.mk-list{width:200px;padding:6px 0;}#mkMenu .mk-hd{padding:2px 12px 6px;font-size:11px;color:#64748b;border-bottom:1px solid #eef1f4;margin-bottom:4px;}#mkMenu .mk-item{padding:7px 14px;cursor:pointer;font-size:13px;}#mkMenu .mk-item:hover{background:#eef4ff;}#mkMenu .mk-item.dis{color:#b6bcc6;cursor:default;}#mkMenu .mk-item.dis:hover{background:transparent;}#mkMenu .mk-sep{height:1px;background:#e2e8f0;margin:4px 0;}' +
     '#mkMenu .mk-all{margin-top:6px;width:100%;color:#b91c1c;}';
   document.head.appendChild(css);
 
@@ -113,53 +114,153 @@
     if (e.target && e.target.classList && e.target.classList.contains('mk-dot') && tipEl) tipEl.style.display = 'none';
   });
 
-  /* ---------- 우클릭 메뉴 ---------- */
+  /* ---------- 우클릭 메뉴 (복사 / 붙여넣기 / 삭제 / 마킹 / 마킹해제) ---------- */
+  var ROW_CLIP = null; // { scope, rows:[fields] }  — 행 복사본(같은 화면에서만 붙여넣기)
+  function cfg(scope) {
+    try {
+      if (scope === 'order') return { rows: ROWS, fields: EDITABLE_FIELDS, save: 'saveOrderStartRow', del: 'deleteOrderStartRow', prefix: 'orderStartData_', reload: function () { loadData(false); } };
+      if (scope === 'cancel') return { rows: CANCEL_ROWS, fields: CANCEL_EDITABLE_FIELDS, save: 'saveCancelRow', del: 'deleteCancelRow', prefix: 'cancelData_', reload: function () { loadCancelData(false); } };
+      if (scope === 'price') return { rows: PRICE_ROWS, fields: PRICE_EDITABLE_FIELDS, save: 'savePriceRow', del: 'deletePriceRow', prefix: 'priceData_', reload: function () { loadPriceData(false); } };
+      if (scope === 'restart') return { rows: RESTART_ROWS, fields: RESTART_EDITABLE_FIELDS, save: 'saveRestartRow', del: 'deleteRestartRow', prefix: 'restartData_', reload: function () { loadRestartData(false); } };
+      if (scope === 'productdaily') return { rows: PRODUCT_DAILY_ROWS, fields: PRODUCT_DAILY_HEADERS, save: 'saveProductDailyRow', del: 'deleteProductDailyRow', prefix: 'productDailyData', reload: function () { loadProductDailyData(false); } };
+    } catch (e) {}
+    return null;
+  }
+  function canDelete(scope) {
+    try {
+      return { order: typeof deleteRow, cancel: typeof deleteCancelGridRow, price: typeof deletePriceGridRow, restart: typeof deleteRestartGridRow, productdaily: typeof deleteProductDailyGridRow }[scope] === 'function';
+    } catch (e) { return false; }
+  }
+  function targetIds(scope, clickedId) {
+    var c = cfg(scope), ids = [];
+    try {
+      if (c && c.rows && typeof FLAGGED_SET !== 'undefined') ids = c.rows.map(function (r) { return String(r.id); }).filter(function (id) { return FLAGGED_SET.has(id); });
+    } catch (e) {}
+    return ids.length ? { ids: ids, selected: true } : { ids: [String(clickedId)], selected: false };
+  }
+  function afterChange(scope) {
+    var c = cfg(scope);
+    try { clearScopeCacheKeys_(c.prefix); } catch (e) {}
+    try { c.reload(); } catch (e) {}
+    try { onDataChanged_(scope); } catch (e) {}
+  }
   function closeMenu() { if (menuEl) menuEl.style.display = 'none'; ctx = null; }
   function ensureMenu() {
     if (menuEl) return menuEl;
     menuEl = document.createElement('div'); menuEl.id = 'mkMenu';
     menuEl.addEventListener('mousedown', function (e) { e.stopPropagation(); });
-    menuEl.addEventListener('contextmenu', function (e) { e.stopPropagation(); });
+    menuEl.addEventListener('contextmenu', function (e) { e.preventDefault(); e.stopPropagation(); });
     document.body.appendChild(menuEl);
     return menuEl;
   }
-  function openMenu(x, y, scope, rowId, label) {
-    var cur = (MARKS[scope] || {})[rowId] || { color: '', note: '' };
-    ctx = { scope: scope, rowId: rowId, color: cur.color || '' };
+  function placeMenu(x, y) {
+    var m = menuEl;
+    m.style.display = 'block';
+    m.style.left = Math.max(4, Math.min(x, window.innerWidth - m.offsetWidth - 6)) + 'px';
+    m.style.top = Math.max(4, Math.min(y, window.innerHeight - m.offsetHeight - 8)) + 'px';
+  }
+  function openMenu(x, y, scope, clickedId) {
+    var t = targetIds(scope, clickedId);
+    var marks = MARKS[scope] || {};
+    var anyMarked = t.ids.some(function (id) { return marks[id] && (marks[id].color || marks[id].note); });
+    var n = t.ids.length, suffix = t.selected ? ' (선택 ' + n + '건)' : '';
+    var canPaste = ROW_CLIP && ROW_CLIP.scope === scope && ROW_CLIP.rows.length;
+    ctx = { scope: scope, ids: t.ids, x: x, y: y, color: '' };
+    function item(id, label, enabled) { return '<div class="mk-item' + (enabled ? '' : ' dis') + '" data-act="' + id + '">' + label + '</div>'; }
     var m = ensureMenu();
+    m.className = 'mk-list';
     m.innerHTML =
-      '<div class="mk-title"><span>📝 설명마킹</span><span style="font-weight:400;font-size:11px;color:#64748b;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(label) + '</span></div>' +
-      '<div class="mk-sw">' + COLORS.map(function (o) { return '<span data-c="' + o.c + '" title="' + o.n + '" style="background:' + o.c + '"' + (o.c === ctx.color ? ' class="sel"' : '') + '></span>'; }).join('') +
-      '<span class="none' + (ctx.color ? '' : ' sel') + '" data-c="" title="색 없음"></span></div>' +
+      '<div class="mk-hd">' + (t.selected ? '선택한 ' + n + '건에 적용' : '이 행에 적용') + '</div>' +
+      item('copy', '복사' + suffix, true) +
+      item('paste', '붙여넣기' + (canPaste ? ' (' + ROW_CLIP.rows.length + '건)' : ''), !!canPaste) +
+      (canDelete(scope) ? item('delete', '삭제' + suffix, true) : '') +
+      '<div class="mk-sep"></div>' +
+      item('mark', '마킹' + suffix, true) +
+      item('unmark', '마킹해제' + suffix, anyMarked);
+    Array.prototype.forEach.call(m.querySelectorAll('.mk-item'), function (el) {
+      el.onclick = function () { if (el.classList.contains('dis')) return; runAct(el.getAttribute('data-act')); };
+    });
+    placeMenu(x, y);
+  }
+  function runAct(act) {
+    var c = ctx; if (!c) return;
+    var scope = c.scope, ids = c.ids, conf = cfg(scope);
+    if (act === 'mark') { openMarkPanel(); return; }
+    if (act === 'unmark') { saveMark(scope, ids, '', ''); return; }
+    closeMenu();
+    if (!conf) return;
+    var simOn = false; try { simOn = !!SIM_MODE; } catch (e) {}
+    if (act === 'copy') {
+      var rows = conf.rows.filter(function (r) { return ids.indexOf(String(r.id)) >= 0; });
+      ROW_CLIP = { scope: scope, rows: rows.map(function (r) { var o = {}; conf.fields.forEach(function (f) { o[f] = r[f] !== undefined ? r[f] : ''; }); return o; }) };
+      var tmp = [];
+      ids.forEach(function (id) { if (!FLAGGED_SET.has(id)) { FLAGGED_SET.add(id); tmp.push(id); } });
+      try { copyFlaggedRowsToClipboard(scope); } finally { tmp.forEach(function (id) { FLAGGED_SET.delete(id); }); }
+      return;
+    }
+    if (simOn && (act === 'paste' || act === 'delete')) { alert('임시모드에서는 사용할 수 없습니다.'); return; }
+    if (act === 'paste') {
+      if (!ROW_CLIP || ROW_CLIP.scope !== scope) return;
+      if (!confirm('복사해 둔 ' + ROW_CLIP.rows.length + '건을 새 행으로 붙여넣습니다(복사본이 새로 등록됩니다). 진행할까요?')) return;
+      seq(ROW_CLIP.rows, function (fields, done) {
+        window.google.script.run.withSuccessHandler(function (r) { done(r && r.success, r && r.error); }).withFailureHandler(function (er) { done(false, er); })[conf.save](SESSION.token, { id: null, fields: fields, allowDuplicate: true });
+      }, function (ok, fail) { alert('붙여넣기 ' + ok + '건 완료' + (fail.length ? '\n실패 ' + fail.length + '건: ' + fail.join(', ') : '')); afterChange(scope); });
+      return;
+    }
+    if (act === 'delete') {
+      if (!confirm('선택한 ' + ids.length + '건을 삭제합니다. 삭제하면 복구할 수 없습니다. 진행할까요?')) return;
+      seq(ids, function (id, done) {
+        window.google.script.run.withSuccessHandler(function (r) { done(r && r.success, r && r.error); }).withFailureHandler(function (er) { done(false, er); })[conf.del](SESSION.token, id);
+      }, function (ok, fail) { alert('삭제 ' + ok + '건 완료' + (fail.length ? '\n실패 ' + fail.length + '건: ' + fail.join(', ') : '')); afterChange(scope); });
+    }
+  }
+  function seq(list, fn, end) {
+    var ok = 0, fail = [];
+    (function next(i) {
+      if (i >= list.length) { end(ok, fail); return; }
+      fn(list[i], function (success, err) { if (success) ok++; else fail.push(String(err || '오류')); next(i + 1); });
+    })(0);
+  }
+
+  function openMarkPanel() {
+    var c = ctx; if (!c) return;
+    var marks = MARKS[c.scope] || {};
+    var cur = c.ids.length === 1 ? (marks[c.ids[0]] || { color: '', note: '' }) : { color: '', note: '' };
+    c.color = cur.color || '';
+    var m = ensureMenu();
+    m.className = '';
+    m.innerHTML =
+      '<div class="mk-title"><span>📝 마킹' + (c.ids.length > 1 ? ' (' + c.ids.length + '건 일괄)' : '') + '</span></div>' +
+      '<div class="mk-sw">' + COLORS.map(function (o) { return '<span data-c="' + o.c + '" title="' + o.n + '" style="background:' + o.c + '"' + (o.c === c.color ? ' class="sel"' : '') + '></span>'; }).join('') +
+      '<span class="none' + (c.color ? '' : ' sel') + '" data-c="" title="색 없음"></span></div>' +
       '<textarea id="mkNote" maxlength="300" placeholder="간단한 설명 (계약처명 우측상단 점에 마우스를 올리면 표시)"></textarea>' +
-      '<div class="mk-btns"><button class="mk-save" id="mkSave">저장</button><button id="mkClear">이 행 마킹 해제</button></div>' +
+      '<div class="mk-btns"><button class="mk-save" id="mkSave">적용</button><button id="mkCancel">취소</button></div>' +
       '<button class="mk-all" id="mkAll">이 화면 마킹 전체 해제</button>';
     m.querySelector('#mkNote').value = cur.note || '';
-    m.style.display = 'block';
-    m.style.left = Math.max(4, Math.min(x, window.innerWidth - 260)) + 'px';
-    m.style.top = Math.max(4, Math.min(y, window.innerHeight - m.offsetHeight - 8)) + 'px';
     Array.prototype.forEach.call(m.querySelectorAll('.mk-sw span'), function (sp) {
       sp.onclick = function () {
-        ctx.color = sp.getAttribute('data-c') || '';
+        c.color = sp.getAttribute('data-c') || '';
         Array.prototype.forEach.call(m.querySelectorAll('.mk-sw span'), function (o) { o.classList.remove('sel'); });
         sp.classList.add('sel');
       };
     });
-    m.querySelector('#mkSave').onclick = function () { saveMark(ctx.scope, ctx.rowId, ctx.color, m.querySelector('#mkNote').value.trim()); };
-    m.querySelector('#mkClear').onclick = function () { saveMark(ctx.scope, ctx.rowId, '', ''); };
-    m.querySelector('#mkAll').onclick = function () { clearAll(ctx.scope); };
+    m.querySelector('#mkSave').onclick = function () { saveMark(c.scope, c.ids, c.color, m.querySelector('#mkNote').value.trim()); };
+    m.querySelector('#mkCancel').onclick = closeMenu;
+    m.querySelector('#mkAll').onclick = function () { clearAll(c.scope); };
+    placeMenu(c.x, c.y);
   }
-  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]; }); }
 
-  function saveMark(scope, rowId, color, note) {
+  function saveMark(scope, ids, color, note) {
     var c = sb(); if (!c) { alert('DB에 연결할 수 없습니다.'); return; }
-    var p;
+    var p, mm = (MARKS[scope] = MARKS[scope] || {});
     if (!color && !note) {
-      p = c.from('row_marks').delete().eq('scope', scope).eq('row_id', rowId);
-      if (MARKS[scope]) delete MARKS[scope][rowId];
+      p = c.from('row_marks').delete().eq('scope', scope).in('row_id', ids);
+      ids.forEach(function (id) { delete mm[id]; });
     } else {
-      p = c.from('row_marks').upsert({ scope: scope, row_id: rowId, color: color || null, note: note || null, updated_by: userName(), updated_at: new Date().toISOString() }, { onConflict: 'scope,row_id' });
-      (MARKS[scope] = MARKS[scope] || {})[rowId] = { color: color, note: note };
+      var now = new Date().toISOString();
+      p = c.from('row_marks').upsert(ids.map(function (id) { return { scope: scope, row_id: id, color: color || null, note: note || null, updated_by: userName(), updated_at: now }; }), { onConflict: 'scope,row_id' });
+      ids.forEach(function (id) { mm[id] = { color: color, note: note }; });
     }
     closeMenu(); applyMarks();
     p.then(function (r) { if (r && r.error) { alert('마킹 저장 실패: ' + r.error.message); refresh(true); } });
@@ -181,16 +282,7 @@
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') && t.selectionStart != null && t.selectionStart !== t.selectionEnd) return; // 선택 텍스트 복사 메뉴는 유지
     e.preventDefault();
     var id = String(tr.getAttribute('data-id'));
-    var nm = '';
-    var tds = tr.children;
-    var tbl = tr.closest('table'), ths = tbl ? tbl.querySelectorAll('thead tr:first-child th') : [];
-    Array.prototype.forEach.call(ths, function (th, i) {
-      var tx = (th.childNodes[0] && th.childNodes[0].nodeType === 3 ? th.childNodes[0].nodeValue : th.textContent || '').trim();
-      if (!nm && (tx.indexOf('계약처명') === 0 || tx.indexOf('서비스제공처') === 0) && tds[i]) {
-        var inp = tds[i].querySelector('input,textarea,select'); nm = inp ? inp.value : tds[i].textContent;
-      }
-    });
-    loadMarks(scope, false, function () { openMenu(e.clientX, e.clientY, scope, id, (nm || '').trim()); });
+    loadMarks(scope, false, function () { openMenu(e.clientX, e.clientY, scope, id); });
   });
   document.addEventListener('mousedown', function (e) { if (menuEl && menuEl.style.display === 'block' && !menuEl.contains(e.target)) closeMenu(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeMenu(); });
