@@ -26,6 +26,7 @@
     'td.mk-cell input,td.mk-cell select,td.mk-cell textarea{background:transparent !important;}' +
     'td.mk-has-note{position:relative;}' +
     '.mk-dot{position:absolute;top:2px;right:2px;width:8px;height:8px;border-radius:50%;background:#e11d48;box-shadow:0 0 0 1px #fff;cursor:help;z-index:3;}' +
+    'tr.mk-pasted td{animation:mkPaste 1.2s ease-in-out 5;}@keyframes mkPaste{0%,100%{box-shadow:inset 0 0 0 9999px rgba(250,204,21,0);}50%{box-shadow:inset 0 0 0 9999px rgba(250,204,21,.55);}}' +
     '#mkTip{position:fixed;z-index:100000;max-width:300px;background:#1f2937;color:#fff;padding:8px 10px;border-radius:6px;font-size:12.5px;line-height:1.45;white-space:pre-wrap;word-break:break-all;box-shadow:0 4px 14px rgba(0,0,0,.3);pointer-events:none;display:none;}' +
     '#mkMenu{position:fixed;z-index:100001;width:248px;background:#fff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.22);padding:10px;font-size:13px;color:#1f2937;display:none;}' +
     '#mkMenu .mk-title{font-weight:700;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;}' +
@@ -217,9 +218,13 @@
     if (act === 'paste') {
       if (!ROW_CLIP || ROW_CLIP.scope !== scope) return;
       if (!confirm('복사해 둔 ' + ROW_CLIP.rows.length + '건을 새 행으로 붙여넣습니다(복사본이 새로 등록됩니다). 진행할까요?')) return;
+      var newIds = [];
       seq(ROW_CLIP.rows, function (fields, done) {
-        window.google.script.run.withSuccessHandler(function (r) { done(r && r.success, r && r.error); }).withFailureHandler(function (er) { done(false, er); })[conf.save](SESSION.token, { id: null, fields: fields, allowDuplicate: true });
-      }, function (ok, fail) { alert('붙여넣기 ' + ok + '건 완료' + (fail.length ? '\n실패 ' + fail.length + '건: ' + fail.join(', ') : '')); afterChange(scope); });
+        window.google.script.run.withSuccessHandler(function (r) { if (r && r.success && r.id != null) newIds.push(String(r.id)); done(r && r.success, r && r.error); }).withFailureHandler(function (er) { done(false, er); })[conf.save](SESSION.token, { id: null, fields: fields, allowDuplicate: true });
+      }, function (ok, fail) {
+        afterChange(scope);
+        showPasted(newIds, fail.length ? '붙여넣기 ' + ok + '건 완료, 실패 ' + fail.length + '건: ' + fail.join(', ') : '');
+      });
       return;
     }
     if (act === 'delete') {
@@ -228,6 +233,20 @@
         window.google.script.run.withSuccessHandler(function (r) { done(r && r.success, r && r.error); }).withFailureHandler(function (er) { done(false, er); })[conf.del](SESSION.token, id);
       }, function (ok, fail) { alert('삭제 ' + ok + '건 완료' + (fail.length ? '\n실패 ' + fail.length + '건: ' + fail.join(', ') : '')); afterChange(scope); });
     }
+  }
+  function showPasted(ids, failMsg) { // 붙여넣은 새 행이 화면에 나타나면 스크롤 이동 + 잠시 강조 표시
+    var tries = 0, t = setInterval(function () {
+      tries++;
+      var trs = ids.map(function (id) { return document.querySelector('#content tbody tr[data-id="' + id + '"]'); }).filter(Boolean);
+      if (ids.length && trs.length === ids.length || tries > 25) {
+        clearInterval(t);
+        trs.forEach(function (tr) { tr.classList.add('mk-pasted'); setTimeout(function () { tr.classList.remove('mk-pasted'); }, 6000); });
+        if (trs.length) trs[0].scrollIntoView({ block: 'center', behavior: 'smooth' });
+        var msg = failMsg || '';
+        if (ids.length && trs.length < ids.length) msg += (msg ? '\n' : '') + '붙여넣은 ' + ids.length + '건 중 ' + (ids.length - trs.length) + '건이 현재 년월/검색 조건 때문에 화면에 보이지 않을 수 있습니다.';
+        if (msg) alert(msg);
+      }
+    }, 300);
   }
   function seq(list, fn, end) {
     var ok = 0, fail = [];
