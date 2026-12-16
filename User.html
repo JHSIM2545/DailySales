@@ -9045,7 +9045,32 @@ function bizTeamFindRow_(rows, label){
 function bizTeamParseNum_(v){  
  const n = parseFloat(String(v || '').replace(/[^0-9.\-]/g, ''));  
  return isNaN(n) ? 0 : n;  
-}  
+}
+/* --- bizTeamPreciseRates_ ---
+   사업팀 달성률(%) 행은 '41%'처럼 정수로 저장되어 있어 동률이 생기므로, 같이 저장된 계획·실적으로 소수점 이하까지 다시 계산한다.
+   (순위 비교 전용. 화면에 표기하는 달성률은 기존처럼 반올림한 값 그대로 사용한다.)
+   계획이 0이거나 재계산값을 반올림해도 저장된 표기값과 맞지 않으면(다른 산식) 저장된 표기값을 그대로 쓴다. */
+function bizTeamPreciseRates_(rows, rateLabel, count){
+ const find = function(l){ return (rows || []).find(function(r){ return r.label === l; }) || null; };
+ const rateRow = find(rateLabel);
+ const prefix = String(rateLabel).replace('달성률(%)', '');
+ const planRow = find(prefix + '계획'), actRow = find(prefix + '실적');
+ const out = [];
+ for (let i = 0; i < count; i++) {
+ const shown = rateRow && rateRow.values ? bizTeamParseNum_(rateRow.values[i]) : 0;
+ let v = shown;
+ if (planRow && actRow && planRow.values && actRow.values) {
+ const plan = bizTeamParseNum_(planRow.values[i]), act = bizTeamParseNum_(actRow.values[i]);
+ if (plan !== 0) {
+ const raw = act / plan * 100;
+ if (isFinite(raw) && Math.abs(Math.round(raw) - shown) <= 1) v = raw;
+ }
+ }
+ out.push(v);
+ }
+ return out;
+}
+  
 /** 내림차순 정렬된 items(각 {value,...})를 받아 동일 순위 처리(표준경쟁순위: 1,1,1,4,4,4,4,8식)를 적용한  
  * 순위 배열을 반환한다. 값이 같으면 같은 순위, 다음 값은 그 앞까지의 인원 수만큼 건너뛴 순위를 받는다. */  
 function bizTeamComputeRanks_(sortedItems){  
@@ -9102,11 +9127,12 @@ function bizTeamBindBarTooltips_(){
 /** 유지증가 달성률처럼 마이너스(순감소)와 플러스(순증가)가 모두 나올 수 있는 지표용 — 가운데를 0으로 두고  
  * 양수는 오른쪽, 음수는 왼쪽으로 뻗어나가는 대칭형(발산형) 막대차트. 마이너스 막대는 채도를 낮춘 색으로 그려  
  * "마이너스"라는 느낌이 시각적으로 들도록 한다. */  
-function bizTeamDivergingChartHtml_(title, branches, row){  
+function bizTeamDivergingChartHtml_(title, branches, row, rows_){  
  if (!row || !branches.length) {  
  return '<div class="dash-section" style="flex:1 1 0; min-width:230px;"><div class="dash-section-title"><span>' + escHtml(title) + '</span></div><div style="padding:16px; color:#999; font-size:13px;">데이터 없음</div></div>';  
  }  
- const items = branches.map(function(b, i){ return { branch: b, value: bizTeamParseNum_(row.values[i]) }; });  
+ const precise_ = bizTeamPreciseRates_(rows_, row.label, branches.length);
+ const items = branches.map(function(b, i){ return { branch: b, value: precise_[i], disp: bizTeamParseNum_(row.values[i]) }; });  
  items.sort(function(a, b){  
  if (b.value !== a.value) return b.value - a.value;  
  if (a.branch === '북서울') return -1; // 동석차일 때 북서울을 해당 순위 그룹 맨 위로  
@@ -9143,11 +9169,12 @@ function bizTeamDivergingChartHtml_(title, branches, row){
  (rankLabel ? '<span style="font-size:12px; color:#c0392b; font-weight:700;">' + escHtml(rankLabel) + '</span>' : '') +  
  '</div><div style="padding:8px 4px;">' + bars + '</div></div>';  
 }  
-function bizTeamRankChartHtml_(title, branches, row){  
+function bizTeamRankChartHtml_(title, branches, row, rows_){  
  if (!row || !branches.length) {  
  return '<div class="dash-section" style="flex:1 1 0; min-width:230px;"><div class="dash-section-title"><span>' + escHtml(title) + '</span></div><div style="padding:16px; color:#999; font-size:13px;">데이터 없음</div></div>';  
  }  
- const items = branches.map(function(b, i){ return { branch: b, value: bizTeamParseNum_(row.values[i]) }; });  
+ const precise_ = bizTeamPreciseRates_(rows_, row.label, branches.length);
+ const items = branches.map(function(b, i){ return { branch: b, value: precise_[i], disp: bizTeamParseNum_(row.values[i]) }; });  
  items.sort(function(a, b){  
  if (b.value !== a.value) return b.value - a.value;  
  if (a.branch === '북서울') return -1; // 동석차일 때 북서울을 해당 순위 그룹 맨 위로  
@@ -9334,10 +9361,10 @@ function renderBizTeamFullScreenView_(){
  const bizTeamProductForView_ = res.productType || BIZ_TEAM_VIEW_PRODUCT_;  
  // 순위 차트를 위쪽, 지사별 현황표를 아래쪽에 배치 — 4종류 차트를 가로로 나란히 배치해 한눈에 비교할 수 있도록 함.  
  bodyHtml = '<div style="display:flex; flex-wrap:nowrap; gap:10px; overflow-x:auto; align-items:flex-start;">' +  
- bizTeamRankChartHtml_('계약(수주)', branches, bizTeamFindRow_(rows, '계약달성률(%)')) +  
- bizTeamRankChartHtml_('개시', branches, bizTeamFindRow_(rows, '개시달성률(%)')) +  
- bizTeamRankChartHtml_('유지감소', branches, bizTeamFindRow_(rows, '유지감소달성률(%)')) +  
- bizTeamDivergingChartHtml_('유지증가', branches, bizTeamFindRow_(rows, '유지증가달성률(%)')) +  
+ bizTeamRankChartHtml_('계약(수주)', branches, bizTeamFindRow_(rows, '계약달성률(%)'), rows) +  
+ bizTeamRankChartHtml_('개시', branches, bizTeamFindRow_(rows, '개시달성률(%)'), rows) +  
+ bizTeamRankChartHtml_('유지감소', branches, bizTeamFindRow_(rows, '유지감소달성률(%)'), rows) +  
+ bizTeamDivergingChartHtml_('유지증가', branches, bizTeamFindRow_(rows, '유지증가달성률(%)'), rows) +  
  '</div>';  
  const bizTeamMetaHtml_ = '<span style="font-size:12px; color:#888; font-weight:normal;">' + escHtml(res.date || '') + ' 기준 (단위: 천원) · ' + escHtml(res.registeredBy || '') + ' · ' + escHtml(res.registeredAt || '') + ' 등록</span>';  
  bodyHtml += '<div class="dash-section" style="margin-top:12px;"><div class="dash-section-title"><span>지사별 현황표</span>' + bizTeamMetaHtml_ + '</div><div style="overflow-x:auto;">' +  
@@ -13812,11 +13839,12 @@ function analyzeBizTeamBenchmark_(bizTeamData, targetBranch){
   function rankMetric(rowLabel) {
     const row = getRow(rowLabel);
     if (!row || !row.values) return { list: [], myRank: 0, myVal: 0, avgVal: 0, gap: 0, topBranch: { branch: '-', val: 0 } };
+    const prec_ = bizTeamPreciseRates_(rows, rowLabel, branches.length); // 순위 비교용(소수점 이하 포함), 표기값은 val(반올림)
     const list = branches.map(function(b, i){
-      return { branch: b, val: parseVal(row.values[i]) };
+      return { branch: b, val: parseVal(row.values[i]), prec: prec_[i] };
     });
     list.sort(function(a, b){
-      if (b.val !== a.val) return b.val - a.val;
+      if (b.prec !== a.prec) return b.prec - a.prec;
       if (a.branch === tb) return -1;
       if (b.branch === tb) return 1;
       return 0;
