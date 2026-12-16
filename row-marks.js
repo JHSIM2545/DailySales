@@ -101,9 +101,24 @@
 
   /* ---------- 툴팁 ---------- */
   function ensureTip() { if (!tipEl) { tipEl = document.createElement('div'); tipEl.id = 'mkTip'; document.body.appendChild(tipEl); } return tipEl; }
+  var strippedTitles = [];
+  function stripTitles(d) { // 점 위에서는 아래 필드의 기본 툴팁(title)이 겹쳐 뜨지 않도록 잠시 제거
+    restoreTitles();
+    var td = d.parentNode, nodes = [];
+    for (var n = td; n && n !== document.body; n = n.parentNode) nodes.push(n);
+    Array.prototype.forEach.call(td.querySelectorAll('[title]'), function (x) { nodes.push(x); });
+    nodes.forEach(function (x) {
+      if (x.hasAttribute && x.hasAttribute('title')) { strippedTitles.push([x, x.getAttribute('title')]); x.removeAttribute('title'); }
+    });
+  }
+  function restoreTitles() {
+    strippedTitles.forEach(function (a) { a[0].setAttribute('title', a[1]); });
+    strippedTitles = [];
+  }
   document.addEventListener('mouseover', function (e) {
     var d = e.target && e.target.classList && e.target.classList.contains('mk-dot') ? e.target : null;
     if (!d) return;
+    stripTitles(d);
     var t = ensureTip(); t.textContent = d.getAttribute('data-mknote') || ''; t.style.display = 'block';
     var r = d.getBoundingClientRect();
     var x = Math.min(r.right + 6, window.innerWidth - t.offsetWidth - 8), y = r.bottom + 6;
@@ -111,7 +126,7 @@
     t.style.left = Math.max(4, x) + 'px'; t.style.top = Math.max(4, y) + 'px';
   });
   document.addEventListener('mouseout', function (e) {
-    if (e.target && e.target.classList && e.target.classList.contains('mk-dot') && tipEl) tipEl.style.display = 'none';
+    if (e.target && e.target.classList && e.target.classList.contains('mk-dot')) { restoreTitles(); if (tipEl) tipEl.style.display = 'none'; }
   });
 
   /* ---------- 우클릭 메뉴 (복사 / 붙여넣기 / 삭제 / 마킹 / 마킹해제) ---------- */
