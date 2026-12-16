@@ -130,6 +130,32 @@
     if (e.target && e.target.classList && e.target.classList.contains('mk-dot')) { restoreTitles(); if (tipEl) tipEl.style.display = 'none'; }
   });
 
+
+  /* ---------- 필드 툴팁: 글자가 잘렸을 때만 표시 ---------- */
+  document.addEventListener('mouseover', function (e) {
+    var t = e.target;
+    if (!t || !t.closest || (t.classList && t.classList.contains('mk-dot'))) return;
+    var td = t.closest('#content tbody td');
+    if (!td) return;
+    var els = [];
+    for (var n = t; n && n !== td.parentNode; n = n.parentNode) els.push(n);
+    els.forEach(function (el) {
+      var tag = el.tagName;
+      if (tag === 'SELECT' || tag === 'TR' || tag === 'TBODY') return;
+      var orig = el.getAttribute('data-mk-title');
+      if (orig == null && el.hasAttribute('title')) { orig = el.getAttribute('title'); el.setAttribute('data-mk-title', orig); }
+      var isInput = (tag === 'INPUT' || tag === 'TEXTAREA');
+      var text = isInput ? el.value : (el.textContent || '').trim();
+      var clipped = el.scrollWidth > el.clientWidth + 1;
+      if (clipped && (isInput || tag === 'TD')) {
+        var tip = orig != null && orig !== '' ? orig : text;
+        if (tip) el.setAttribute('title', tip); else el.removeAttribute('title');
+      } else if (el.hasAttribute('title') || orig != null) {
+        el.removeAttribute('title');
+      }
+    });
+  }, true);
+
   /* ---------- 우클릭 메뉴 (복사 / 붙여넣기 / 삭제 / 마킹 / 마킹해제) ---------- */
   var ROW_CLIP = null; // { scope, rows:[fields] }  — 행 복사본(같은 화면에서만 붙여넣기)
   function cfg(scope) {
