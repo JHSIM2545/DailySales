@@ -335,6 +335,7 @@
   }
 
   document.addEventListener('contextmenu', function (e) {
+    if (!window.ROW_MARKS_ADMIN) return; // 우클릭 메뉴는 관리자 화면에서만 동작(마킹 표시는 모든 화면 공통)
     var scope = curScope(); if (!scope) return;
     var tr = e.target && e.target.closest ? e.target.closest('#content tbody tr[data-id]') : null;
     if (!tr) return;
