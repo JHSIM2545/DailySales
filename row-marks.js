@@ -170,7 +170,7 @@
   }
   function canDelete(scope) {
     try {
-      return { order: typeof deleteRow, cancel: typeof deleteCancelGridRow, price: typeof deletePriceGridRow, restart: typeof deleteRestartGridRow, productdaily: typeof deleteProductDailyGridRow }[scope] === 'function';
+      return { order: typeof deleteRow, cancel: typeof deleteCancelGridRow, price: typeof deletePriceGridRow, restart: typeof deleteRestartGridRow, productdaily: typeof deleteProductDailyRow }[scope] === 'function';
     } catch (e) { return false; }
   }
   function targetIds(scope, clickedId) {

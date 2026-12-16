@@ -7244,7 +7244,7 @@ function updateRowSyncClassOnly_(row, flagScope){
  const fns = ROW_SYNC_ACTIONS_FNS_[flagScope];  
  const actionsTd = tr.querySelector('td.actions');  
  if (fns && actionsTd) {  
- actionsTd.innerHTML = '<button class="danger" onclick="' + fns.del + '(\'' + row.id + '\')">삭제</button>' +  
+ actionsTd.innerHTML = ''  +  
  (row._syncError ? '<button class="retry" onclick="' + fns.retry + '(\'' + row.id + '\')">재시도</button>' : '');  
  }  
  return true;  
@@ -13181,7 +13181,6 @@ function render(){
  } else html += fieldCellHtml(row, h, rows);  
  });  
  html += `<td class="actions">  
- <button class="danger" onclick="deleteRow('${row.id}')">삭제</button>  
  ${row._syncError ? `<button class="retry" onclick="retrySave('${row.id}')">재시도</button>` : ''}  
  </td>`;  
  html += '</tr>';  
@@ -13672,7 +13671,6 @@ function renderCancel(){
  } else html += fieldCellHtmlCancel(row, h, rows);  
  });  
  html += `<td class="actions">  
- <button class="danger" onclick="deleteCancelGridRow('${row.id}')">삭제</button>  
  ${row._syncError ? `<button class="retry" onclick="retrySaveCancel('${row.id}')">재시도</button>` : ''}  
  </td>`;  
  html += '</tr>';  
@@ -14192,7 +14190,6 @@ function renderPrice(){
  else html += fieldCellHtmlPrice(row, h, rows);  
  });  
  html += `<td class="actions">  
- <button class="danger" onclick="deletePriceGridRow('${row.id}')">삭제</button>  
  ${row._syncError ? `<button class="retry" onclick="retrySavePrice('${row.id}')">재시도</button>` : ''}  
  </td>`;  
  html += '</tr>';  
@@ -14538,7 +14535,6 @@ function renderRestart(){
  } else html += fieldCellHtmlRestart(row, h, rows);  
  });  
  html += `<td class="actions">  
- <button class="danger" onclick="deleteRestartGridRow('${row.id}')">삭제</button>  
  ${row._syncError ? `<button class="retry" onclick="retrySaveRestart('${row.id}')">재시도</button>` : ''}  
  </td>`;  
  html += '</tr>';  
@@ -15382,7 +15378,7 @@ function renderProductDaily(){
         html += fieldCellHtmlProductDaily(row, h, rows);  
       }
     });  
-    html += `<td class="actions" style="text-align:center;"><button class="danger" onclick="deleteProductDailyRow('${row.id}')" style="padding:2px 8px; border:1px solid #dc3545; color:#dc3545; background:#fff; border-radius:4px; cursor:pointer;">삭제</button></td>`;  
+    html += `<td class="actions" style="text-align:center;"></td>`;  
     html += '</tr>';  
   });  
   html += '</tbody></table></div>';  
@@ -21780,6 +21776,6 @@ function convertFlagged_(scope){
   })(0);
 }
 </script>
-<script src="row-marks.js?v=20261217e"></script>
+<script src="row-marks.js?v=20261217f"></script>
 </body>
 </html>
