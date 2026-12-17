@@ -5054,7 +5054,17 @@ table.status-summary.status-summary-full tbody th{ text-align:center !important;
  .float-win-monthbar button{ background:#fff; border:1px solid #c7cfd8; border-radius:5px; padding:3px 9px; font-size:12px; cursor:pointer; }
  .float-win-monthbar button:hover{ background:#eef2f7; }
  .float-win-monthbar input[type=month]{ border:1px solid #c7cfd8; border-radius:5px; padding:3px 6px; font-size:13px; }
- .float-win-monthbar .ym-today{ margin-left:6px; }  
+ .float-win-monthbar .ym-today{ margin-left:6px; }
+ .popup-daily-toggle{ flex-shrink:0; width:100%; border:none; border-top:1px solid #dfe5ec; background:#f3f6fa; color:#1c2f4a; padding:6px; font-size:12px; font-weight:bold; cursor:pointer; border-radius:0 0 8px 8px; }
+ .popup-daily-toggle:hover{ background:#e8eef6; }
+ .popup-daily-toggle[hidden]{ display:none; }
+ table.popup-daily{ width:100%; margin-top:12px; border-collapse:separate; border-spacing:0; font-size:12px; font-variant-numeric:tabular-nums; }
+ table.popup-daily th, table.popup-daily td{ padding:4px 6px !important; border-bottom:1px solid #e3e6ea; text-align:right !important; white-space:nowrap; }
+ table.popup-daily th:first-child{ text-align:center !important; }
+ table.popup-daily thead th{ position:sticky !important; top:-14px; background:#e8eef6 !important; color:#1c2f4a !important; text-align:center !important; z-index:2; }
+ table.popup-daily tbody th{ font-weight:600; background:#fafbfc; }
+ table.popup-daily tr.is-future td, table.popup-daily tr.is-future th{ color:#8a93a0; font-style:italic; }
+ table.popup-daily tfoot th, table.popup-daily tfoot td{ font-weight:bold; background:#fff8ec; border-top:2px solid #c7cfd8; }  
  .settings-chips{ display:flex; flex-wrap:wrap; gap:6px; min-height:30px; }  
  .settings-chip{ display:inline-flex; align-items:center; gap:4px; background:#eef1f4; border:1px solid #c7cfd8; border-radius:14px; padding:3px 10px; font-size:12px; color:#333; }  
  .settings-chip a{ color:#c00000; text-decoration:none; font-weight:bold; cursor:pointer; }  
@@ -6119,7 +6129,8 @@ input[type="checkbox"] {
  <button type="button" title="다음 달" onclick="shiftSalesStatusPopupMonth_(1)">▶</button>
  <button type="button" class="ym-today" onclick="resetSalesStatusPopupMonth_()">이번달</button>
  </div>
- <div class="float-win-body" id="salesStatusPopupBody"></div>  
+ <div class="float-win-body" id="salesStatusPopupBody"></div>
+ <button type="button" class="popup-daily-toggle" id="salesStatusPopupDailyToggle" onclick="toggleSalesStatusPopupDaily_()" aria-expanded="false" hidden></button>  
 </div>  
   
 <div class="modal-overlay" id="modalOverlay">  
@@ -7825,6 +7836,53 @@ function fetchSalesStatusForCurrentMode_(cb, ym){
 let SALES_STATUS_LATEST_ = null;  
 let SALES_STATUS_REFRESH_TIMER_ = null;  
   
+/** 임시모드 팝업의 '일별 데이터' 펼침 상태(값이 바뀌거나 월을 옮겨 다시 그려도 유지) */
+var SALES_STATUS_POPUP_DAILY_OPEN_ = false;
+function syncSalesStatusPopupDailyToggle_(show){
+ const btn = document.getElementById('salesStatusPopupDailyToggle');
+ if (!btn) return;
+ btn.hidden = !show;
+ btn.textContent = SALES_STATUS_POPUP_DAILY_OPEN_ ? '▲ 일별 데이터 접기' : '▼ 일별 데이터 펼치기';
+ btn.setAttribute('aria-expanded', SALES_STATUS_POPUP_DAILY_OPEN_ ? 'true' : 'false');
+}
+function toggleSalesStatusPopupDaily_(){
+ SALES_STATUS_POPUP_DAILY_OPEN_ = !SALES_STATUS_POPUP_DAILY_OPEN_;
+ if (popupYm_() === statusYearMonth && SALES_STATUS_LATEST_) renderSalesStatusPopupBody_(SALES_STATUS_LATEST_);
+ else refreshSalesStatusPopup_();
+}
+/** 팝업 요약표와 같은 필드의 일별 값(천원). 합계행은 요약표 '실적'과 같은 월말 누계를 그대로 쓴다.
+ * 해약·인하는 요약표처럼 − 로 표시. 재개시는 해당 월에 값이 있을 때만 열을 추가한다(유지감소 계산에 포함). */
+function salesStatusPopupDailyHtml_(res){
+ const rows = res.rows || [], end = res.actualMonthEnd || res.actual || {};
+ const num = function(v){ return Number(v) || 0; };
+ const hasRestart = rows.some(function(r){ return num(r.재개시); });
+ const cols = [
+ { k:'수주', day:function(r){ return num(r.수주); }, sum:num(end.수주) },
+ { k:'개시', day:function(r){ return num(r.개시); }, sum:num(end.개시) },
+ { k:'해약', day:function(r){ return -Math.abs(num(r.해약중지)); }, sum:-Math.abs(num(end.해약)) },
+ { k:'인상', day:function(r){ return Math.abs(num(r.인상)); }, sum:Math.abs(num(end.인상)) },
+ { k:'인하', day:function(r){ return -Math.abs(num(r.인하)); }, sum:-Math.abs(num(end.인하)) }
+ ];
+ if (hasRestart) cols.push({ k:'재개시', day:function(r){ return num(r.재개시); }, sum:rows.length ? num(rows[rows.length - 1].누계재개시) : 0 });
+ cols.push(
+ { k:'유지감소', day:function(r){ return num(r.해약중지) - num(r.인상) - num(r.인하) - num(r.재개시); }, sum:num(end.유지감소) },
+ { k:'유지증가', day:function(r){ return num(r.일유증); }, sum:num(end.유지증가) }
+ );
+ const now = new Date();
+ const today = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+ const cell = function(v){ return '<td>' + (v ? fmtK(v) : '<span style="color:#c0c6ce;">-</span>') + '</td>'; };
+ const body = rows.filter(function(r){
+ return ['수주','개시','해약중지','인상','인하','재개시'].some(function(k){ return num(r[k]); });
+ }).map(function(r){
+ const p = String(r.날짜).split('-').map(Number);
+ const label = p[1] + '/' + p[2] + '(' + '일월화수목금토'.charAt(new Date(p[0], p[1] - 1, p[2]).getDay()) + ')';
+ return '<tr' + (r.날짜 > today ? ' class="is-future" title="예정"' : '') + '><th>' + label + '</th>' + cols.map(function(c){ return cell(c.day(r)); }).join('') + '</tr>';
+ }).join('');
+ return '<table class="popup-daily"><thead><tr><th>일자</th>' + cols.map(function(c){ return '<th>' + c.k + '</th>'; }).join('') + '</tr></thead>' +
+ '<tbody>' + (body || '<tr><td colspan="' + (cols.length + 1) + '" style="text-align:center !important;">해당 월의 일별 데이터가 없습니다.</td></tr>') + '</tbody>' +
+ '<tfoot><tr><th>합계</th>' + cols.map(function(c){ return cell(c.sum); }).join('') + '</tr></tfoot></table>';
+}
+
 function renderSalesStatusPopupBody_(res){  
  const body = document.getElementById('salesStatusPopupBody');  
  if (!body || !res || !res.success) return;  
@@ -7832,7 +7890,9 @@ function renderSalesStatusPopupBody_(res){
  body.innerHTML =  
  (res.simulated ? '<div class="sim-popup-badge">🧪 임시모드 결과 – 실제 데이터가 아닙니다</div>' : '') +  
  '<div class="status-target-title" style="display:flex; justify-content:space-between; align-items:baseline; gap:12px;"><span>' + y + '.' + m + '월 영업현황 집계</span><span style="font-weight:600; font-size:0.85em;">(단위: 천원)</span></div>' +  
- statusSummaryTableHtml(res.target, res.actual, false, res.actualMonthEnd, true);  
+ statusSummaryTableHtml(res.target, res.actual, false, res.actualMonthEnd, true) +
+ (res.simulated && SALES_STATUS_POPUP_DAILY_OPEN_ ? salesStatusPopupDailyHtml_(res) : '');
+ syncSalesStatusPopupDailyToggle_(!!res.simulated);  
 }  
   
 /** 수주개시/해약중지/인상인하/재개시 값이 바뀔 때마다 호출 — 영업현황 합계를 백그라운드에서 미리 다시  
