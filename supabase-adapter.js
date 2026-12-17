@@ -1510,19 +1510,8 @@ async function selectAll_(client, table){
                 role: (target.role === '메인마스터') ? '메인마스터' : (found.role || target.role)
               }).eq('id', found.id);
             }
-          } else {
-            // 없는 경우 기본 해시(전화번호 뒤 4자리)로 신규 등록
-            const last4 = cleanP.slice(-4);
-            const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(cleanP + ':' + last4));
-            const defHash = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
-            await client.from('app_users').insert([{
-              name: target.name,
-              phone: target.phone,
-              job: target.job,
-              role: target.role,
-              hash: defHash
-            }]);
           }
+          // 목록에 없는 사용자는 새로 만들지 않음 (삭제한 사용자가 되살아나는 것 방지)
         }
         return { success: true };
       } catch(e) {
@@ -1532,7 +1521,6 @@ async function selectAll_(client, table){
     },
 
     adminListUsers: async function(token) {
-      await this.syncStandardUsers();
       const client = getSupabase();
       const { data: rawUsers, error } = await client.from('app_users').select('*').order('created_at', { ascending: true });
       if (error) throw error;
