@@ -2335,6 +2335,22 @@ function getTzToday() {
         return { month: m.month, target: m.target, actual: roundK_(cum), today: roundK_(today) };
       }) };
 
+      // 12월 인상실적(보고양식 6번 상단): 인상 건 중 기산일이 12/22~12/31인 건. 법인 제외, 누계 = 기간 내 합계, 당일 = 그중 접수일(보고일)이 기준일인 건. 12월 보고일에만 제공.
+      const DEC_TARGET = 213;
+      if (ds.slice(5, 7) === '12') {
+        const dY = ds.slice(0, 4);
+        const dFrom = dY + '-12-22', dTo = dY + '-12-31';
+        let dCum = 0, dToday = 0;
+        (prcRes.data || []).forEach(r => {
+          if (r.category !== '인상' || r.gross_type === '법인') return;
+          const b = String(r.billing_date || '').slice(0, 10);
+          if (b < dFrom || b > dTo) return;
+          const amt = Math.abs(safeNum_(r.diff_amount));
+          dCum += amt;
+          if (String(r.receipt_date || '').slice(0, 10) === ds) dToday += amt;
+        });
+        upsell.dec = { month: 12, from: dFrom, to: dTo, target: DEC_TARGET, actual: roundK_(dCum), today: roundK_(dToday) };
+      }
       return { success: true, date: ds, products: PRODUCTS, items: items, upsell: upsell };
     },
 
@@ -17031,6 +17047,11 @@ lines.push('□ ' + m.label + ' * 목표 ' + fmtK(target) + '천원' + extraLabe
  lines.push('□ 집계 조회 실패');
  } else {
  lines[lines.length - 1] = sec.heading + ' *전체목표 ' + fmtK(u.total) + '천원';
+ if (u.dec) {
+ // 12월 목표/누계(기산일 12/22~12/31 인상 건) + 당일
+ lines.push('□ 12월 목표 ' + fmtK(u.dec.target) + '천원/12월 누계 ' + fmtK(u.dec.actual) + '천원');
+ lines.push(' - 당일 : ' + fmtK(u.dec.today) + '천원');
+ }
  u.months.forEach(function(m){
  const rate = m.target ? Math.round((m.actual / m.target) * 100) : 0;
  lines.push('□ ' + m.month + '월 : ' + fmtK(m.actual) + '천원/' + fmtK(m.target) + '천원(' + rate + '%)');
@@ -17104,6 +17125,8 @@ function buildFullDailyReportHtml_(mode){
  // 6. 1분기 업셀링: 월 실적(달성률) 빨강, 당일 파랑
  const mu = line.match(/^(□ \d월 : )([\d,]+천원)(\/[\d,]+천원)(\([\d]+%\))$/);
  if (mu) { const red_ = function(v){ return '<span style="color:#c0392b; font-weight:700;">' + escHtml(v) + '</span>'; }; return escHtml(mu[1]) + red_(mu[2]) + escHtml(mu[3]) + red_(mu[4]); }
+ const md12 = line.match(/^(□ 12월 목표 [\d,]+천원\/12월 누계 )([\d,-]+천원)$/);
+ if (md12) return escHtml(md12[1]) + '<span style="color:#c0392b; font-weight:700;">' + escHtml(md12[2]) + '</span>';
  const mt = line.match(/^( - 당일 : )([\d,-]+천원)$/);
  if (mt) return escHtml(mt[1]) + '<span style="color:#1a56db; font-weight:700;">' + escHtml(mt[2]) + '</span>';
  // 6. 초중등 CCTV 법제화: "- 제안 : 8건/260,500천원" → 건수 파랑, 금액 빨강

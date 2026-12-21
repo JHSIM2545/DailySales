@@ -2007,6 +2007,22 @@ async function selectAll_(client, table){
         return { month: m.month, target: m.target, actual: roundK_(cum), today: roundK_(today) };
       }) };
 
+      // 12월 인상실적(보고양식 6번 상단): 인상 건 중 기산일이 12/22~12/31인 건. 법인 제외, 누계 = 기간 내 합계, 당일 = 그중 접수일(보고일)이 기준일인 건. 12월 보고일에만 제공.
+      const DEC_TARGET = 213;
+      if (ds.slice(5, 7) === '12') {
+        const dY = ds.slice(0, 4);
+        const dFrom = dY + '-12-22', dTo = dY + '-12-31';
+        let dCum = 0, dToday = 0;
+        (prcRes.data || []).forEach(r => {
+          if (r.category !== '인상' || r.gross_type === '법인') return;
+          const b = String(r.billing_date || '').slice(0, 10);
+          if (b < dFrom || b > dTo) return;
+          const amt = Math.abs(safeNum_(r.diff_amount));
+          dCum += amt;
+          if (String(r.receipt_date || '').slice(0, 10) === ds) dToday += amt;
+        });
+        upsell.dec = { month: 12, from: dFrom, to: dTo, target: DEC_TARGET, actual: roundK_(dCum), today: roundK_(dToday) };
+      }
       return { success: true, date: ds, products: PRODUCTS, items: items, upsell: upsell };
     },
 
