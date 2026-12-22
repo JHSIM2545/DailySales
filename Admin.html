@@ -2324,15 +2324,19 @@ function getTzToday() {
       const UPSELL_YEAR = 2027;
       const upsell = { year: UPSELL_YEAR, total: 4870, months: [ { month: 1, target: 1623 }, { month: 2, target: 1623 }, { month: 3, target: 1624 } ].map(m => {
         const mYm = UPSELL_YEAR + '-0' + m.month;
-        let cum = 0, today = 0;
+        let cum = 0, today = 0, first = 0;
+        // 1일자 기산일 = 해당월 1일 ~ 첫 영업일(주말·공휴일 제외) 사이에 기산되는 건 (예: 1/1이 공휴일이면 1/4까지)
+        const mFrom = mYm + '-01', mFirst = nextWorkingDay_(mFrom);
         (prcRes.data || []).forEach(r => {
           if (r.category !== '인상' || r.gross_type === '법인') return;
           if (String(r.billing_date || '').slice(0, 7) !== mYm) return;
           const amt = Math.abs(safeNum_(r.diff_amount));
           cum += amt;
+          const bd = String(r.billing_date || '').slice(0, 10);
+          if (bd >= mFrom && bd <= mFirst) first += amt;
           if (String(r.receipt_date || '').slice(0, 10) === ds) today += amt;
         });
-        return { month: m.month, target: m.target, actual: roundK_(cum), today: roundK_(today) };
+        return { month: m.month, target: m.target, first: roundK_(first), firstDate: mFirst, actual: roundK_(cum), today: roundK_(today) };
       }) };
 
       // 12월 인상실적(보고양식 6번 상단): 인상 건 중 기산일이 12/22~12/31인 건. 법인 제외, 누계 = 기간 내 합계, 당일 = 그중 접수일(보고일)이 기준일인 건. 12월 보고일에만 제공.
@@ -17054,8 +17058,9 @@ lines.push('□ ' + m.label + ' * 목표 ' + fmtK(target) + '천원' + extraLabe
  lines.push(' - 당일 : ' + fmtK(u.dec.today) + '천원');
  }
  u.months.forEach(function(m){
- const rate = m.target ? Math.round((m.actual / m.target) * 100) : 0;
- lines.push('□ ' + m.month + '월1일자 기산일 ' + fmtK(m.target) + '천원/' + m.month + '월 누계 ' + fmtK(m.actual) + '천원(' + rate + '%)');
+ // 달성률은 월 구분 없이 1,623천원 기준(해당월 전체 누계 / 1,623)
+ const rate = Math.round((m.actual / 1623) * 100);
+ lines.push('□ ' + m.month + '월1일자 기산일 ' + fmtK(m.first) + '천원/' + m.month + '월 누계 ' + fmtK(m.actual) + '천원(' + rate + '%)');
  lines.push(' - 당일 : ' + fmtK(m.today) + '천원');
  });
  }
