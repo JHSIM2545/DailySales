@@ -3656,7 +3656,7 @@ function getTzToday() {
       if (!lists['해약유형'].length) lists['해약유형'] = ['폐업', '타사전환', '관외이전', '관내이전', '통합', '공사', '경비절감', '고객사망', '중지'];
       if (!lists['인상인하사유'].length) lists['인상인하사유'] = ['변추가인상', '순수인상', '서비스추가', '경비구역축소', '약정기간', '해약방어인하', '법인인하'];
       if (!lists['영업컨설턴트'].length) lists['영업컨설턴트'] = ['최영국', '이수열', '박광춘', '정문재', '임영민'];
-      if (!lists['상품일보_담당자'].length) lists['상품일보_담당자'] = ['박정훈', '박광모', '김상훈', '최영국', '이수열', '박광춘', '정문재', '임영민'];
+      if (!lists['상품일보_담당자'].length) lists['상품일보_담당자'] = ['박정훈', '박광모', '박수안', '김상훈', '최영국', '이수열', '박광춘', '정문재', '임영민'];
 
       return { success: true, lists: lists, defaults: defaults };
     },
@@ -11386,7 +11386,7 @@ function pdCacheRowsOk_(c){
   return !!(c && c.rows && (c.rows.length === 0 || c.rows[0].length === PRODUCT_DAILY_HEADERS.length + 1));
 }  
   
-const LIST_PRODUCT_DAILY_REP = ['박정훈','박광모','김상훈','최영국','이수열','박광춘','정문재','임영민'];  
+const LIST_PRODUCT_DAILY_REP = ['박정훈','박광모','박수안','김상훈','최영국','이수열','박광춘','정문재','임영민'];  
 const PRODUCT_DAILY_CONTRACT_RE = /^T\d{7}$/;  
   
 let PRODUCT_DAILY_ROWS = [];  
