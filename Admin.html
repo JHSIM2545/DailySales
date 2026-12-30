@@ -1637,7 +1637,7 @@ function getTzToday() {
     getUserNames: async function(token) {
       const client = getSupabase();
       const { data, error } = await client.from('app_users').select('name, job');
-      const fallbackList = ['심정환', '최영국', '박광춘', '이수열', '정문재', '임영민', '김상훈', '박정훈', '박광모', '최문혁', '이재식', '원종범'];
+      const fallbackList = ['심정환', '최영국', '박광춘', '이수열', '정문재', '임영민', '김상훈', '박정훈', '박광모', '박수안', '최문혁', '이재식', '원종범'];
       if (error || !data || !data.length) return { success: true, names: fallbackList };
 
       // 본사직원과 CS근무자를 제외한 전직원
@@ -12188,7 +12188,7 @@ function renderAiParsedPreview_(res){
   } else if (res.type === 'price_change') {
     // 2. 인상인하 보고
     const curReceiver = f['접수자'] || (SESSION ? SESSION.name : '') || curRep;
-    let receiverList = (USER_NAMES && USER_NAMES.length > 0) ? USER_NAMES : ['심정환', '최영국', '박광춘', '이수열', '정문재', '임영민', '김상훈', '박정훈', '박광모', '최문혁', '이재식', '원종범'];
+    let receiverList = (USER_NAMES && USER_NAMES.length > 0) ? USER_NAMES : ['심정환', '최영국', '박광춘', '이수열', '정문재', '임영민', '김상훈', '박정훈', '박광모', '박수안', '최문혁', '이재식', '원종범'];
     if (curReceiver && !receiverList.includes(curReceiver)) {
       receiverList = [curReceiver].concat(receiverList);
     }
@@ -13977,7 +13977,7 @@ function saveNewCancelRow_(fields, allowDuplicate){
 }  
   
 /* ===================== 공용: 등록된 사용자 이름 목록 ===================== */  
-let USER_NAMES = ['심정환', '최영국', '박광춘', '이수열', '정문재', '임영민', '김상훈', '박정훈', '박광모', '최문혁', '이재식', '원종범'];  
+let USER_NAMES = ['심정환', '최영국', '박광춘', '이수열', '정문재', '임영민', '김상훈', '박정훈', '박광모', '박수안', '최문혁', '이재식', '원종범'];  
 function ensureUserNames(callback){  
  if (USER_NAMES.length > 0) { callback(); return; }  
  google.script.run  

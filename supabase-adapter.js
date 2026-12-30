@@ -1437,7 +1437,7 @@ async function selectAll_(client, table){
     getUserNames: async function(token) {
       const client = getSupabase();
       const { data, error } = await client.from('app_users').select('name, job');
-      const fallbackList = ['심정환', '최영국', '박광춘', '이수열', '정문재', '임영민', '김상훈', '박정훈', '박광모', '최문혁', '이재식', '원종범'];
+      const fallbackList = ['심정환', '최영국', '박광춘', '이수열', '정문재', '임영민', '김상훈', '박정훈', '박광모', '박수안', '최문혁', '이재식', '원종범'];
       if (error || !data || !data.length) return { success: true, names: fallbackList };
 
       // 본사직원과 CS근무자를 제외한 전직원
